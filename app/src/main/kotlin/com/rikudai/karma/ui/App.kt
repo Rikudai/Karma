@@ -5,17 +5,22 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -25,6 +30,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.serialization.Serializable
 
 @Serializable data object TelaInicio : NavKey
@@ -37,16 +43,17 @@ fun App(vm: AppVM = viewModel()) {
   val e by vm.estado.collectAsStateWithLifecycle()
   val barra = remember { SnackbarHostState() }
   val dono = LocalLifecycleOwner.current
-  LaunchedEffect(Unit) { vm.recados.collect { barra.currentSnackbarData?.dismiss(); barra.showSnackbar(it) } }
+  val teclado = LocalSoftwareKeyboardController.current
+  LaunchedEffect(Unit) { vm.recados.collectLatest { barra.showSnackbar(it) } }
   LaunchedEffect(dono) { dono.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.acompanhar() } }
   Surface(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize()) {
       when (e.sessao) {
         Sessao.ABRINDO -> Carregando()
-        Sessao.FORA -> Entrar(e.ocupado, vm::entrar)
+        Sessao.FORA -> Entrar(e.ocupado) { email, senha -> teclado?.hide(); vm.entrar(email, senha) }
         Sessao.DENTRO -> Dentro(e, vm)
       }
-      SnackbarHost(barra, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+      SnackbarHost(barra, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding())
     }
   }
 }
@@ -58,18 +65,23 @@ private fun Dentro(e: Estado, vm: AppVM) {
   val p = e.painel
   if (p == null) {
     if (e.erro != null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-      Vazio("Não foi possível carregar", e.erro, "Tentar de novo") { vm.tentarDeNovo() }
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Vazio("Não foi possível carregar", e.erro, "Tentar de novo") { vm.tentarDeNovo() }
+        TextButton({ vm.sair() }) { Text("Sair da conta") }
+      }
     } else Carregando()
     return
   }
   val pilha = rememberNavBackStack(TelaInicio)
+  // Toque duplo não empilha a mesma tela.
+  val abrir: (NavKey) -> Unit = { if (pilha.lastOrNull() != it) pilha.add(it) }
   val voltar: () -> Unit = { if (pilha.size > 1) pilha.removeAt(pilha.lastIndex) }
   NavDisplay(
     backStack = pilha,
     onBack = { voltar() },
     entryProvider = entryProvider {
       entry<TelaInicio> {
-        Inicio(e, p, vm, abrirGrupo = { pilha.add(TelaGrupo(it)) }, abrirAjustes = { pilha.add(TelaAjustes) })
+        Inicio(e, p, vm, abrirGrupo = { abrir(TelaGrupo(it)) }, abrirAjustes = { abrir(TelaAjustes) })
       }
       entry<TelaAjustes> { Ajustes(e, p, vm, voltar) }
       entry<TelaGrupo> { k ->
@@ -77,13 +89,15 @@ private fun Dentro(e: Estado, vm: AppVM) {
         val g = p.grupos.firstOrNull { it.id == k.id }
         if (g == null) LaunchedEffect(k) { pilha.remove(k) }
         else GrupoAberto(e, p, g, vm, voltar,
-          novaTarefa = { pilha.add(TelaTarefa(k.id)) },
-          editarAgenda = { pilha.add(TelaTarefa(k.id, it)) })
+          novaTarefa = { abrir(TelaTarefa(k.id)) },
+          editarAgenda = { abrir(TelaTarefa(k.id, it)) })
       }
       entry<TelaTarefa> { k ->
         val g = p.grupos.firstOrNull { it.id == k.grupo }
-        if (g == null) LaunchedEffect(k) { pilha.remove(k) }
-        else NovaTarefa(p, g, k.agenda?.let { id -> p.agendas.firstOrNull { it.id == id } }, e.ocupado, vm, voltar)
+        val agenda = k.agenda?.let { id -> p.agendas.firstOrNull { it.id == id } }
+        // Se o agendamento sumiu durante a edição, fecha em vez de virar uma tarefa nova.
+        if (g == null || (k.agenda != null && agenda == null)) LaunchedEffect(k) { pilha.remove(k) }
+        else NovaTarefa(p, g, agenda, e.ocupado, vm, voltar)
       }
     },
   )

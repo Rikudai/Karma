@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +56,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.rikudai.karma.dados.Agenda
 import com.rikudai.karma.dados.Grupo
 import com.rikudai.karma.dados.Painel
@@ -71,8 +74,11 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /** Escolhas da tela, em texto simples para sobreviver à rotação. */
+@Serializable
 data class Formulario(
   val titulo: String = "",
   val lista: String,
@@ -90,20 +96,22 @@ data class Formulario(
   val fim: String = "hora",
   val horaFim: String = "23:59",
   val horas: Int = 3,
+  /** Data final da repetição, opcional. */
+  val ate: String? = null,
 ) {
   fun instantePrazo(agora: Instant, zona: ZoneId): Instant? = when (prazo) {
-    "1h" -> agora.plusSeconds(3600)
+    "1h" -> agora.plusSeconds(3660) // um minuto de folga para rede e relógio adiantado do servidor
     "3h" -> agora.plusSeconds(3 * 3600)
     "hoje" -> agora.atZone(zona).toLocalDate().atTime(23, 59, 59).atZone(zona).toInstant()
     "1d" -> agora.plusSeconds(86_400)
     "3d" -> agora.plusSeconds(3 * 86_400)
-    "data" -> LocalDate.parse(dataPrazo).atTime(LocalTime.parse(horaPrazo)).plusSeconds(59).atZone(zona).toInstant()
+    "data" -> LocalDate.parse(dataPrazo).atTime(LocalTime.parse(horaPrazo)).plusSeconds(if (horaPrazo == "23:59") 59 else 0).atZone(zona).toInstant()
     else -> null
   }
 
   fun repeticao() = Repeticao(
     tipo = if (quando == 1) "uma_vez" else frequencia,
-    dias = dias, diaDoMes = diaDoMes, inicio = inicio, hora = hora, fim = fim, horaFim = horaFim, horas = horas)
+    dias = dias, diaDoMes = diaDoMes, inicio = inicio, ate = if (quando == 2) ate else null, hora = hora, fim = fim, horaFim = horaFim, horas = horas)
 
   /** Motivo para não salvar, ou nulo. O servidor confere de novo. */
   fun problema(agora: Instant, zona: ZoneId): String? {
@@ -117,6 +125,7 @@ data class Formulario(
       }
     }
     if (quando == 2 && frequencia == "semanal" && dias.isEmpty()) return "Escolha pelo menos um dia da semana."
+    if (quando == 2 && ate != null && ate < inicio) return "A data final precisa ser depois do início."
     if (quando == 1 && !LocalDate.parse(inicio).atTime(LocalTime.parse(hora)).atZone(zona).toInstant().isAfter(agora))
       return "Escolha um dia e horário que ainda não passaram."
     if (fim == "hora" && LocalTime.parse(horaFim).toSecondOfDay() + 59 - LocalTime.parse(hora).toSecondOfDay() < 3600)
@@ -131,21 +140,26 @@ data class Formulario(
       titulo = a.title, quando = if (a.repeat == "uma_vez") 1 else 2,
       frequencia = if (a.repeat == "uma_vez") "semanal" else a.repeat, dias = a.weekdays.orEmpty(),
       diaDoMes = a.diaDoMes ?: 1, inicio = maxOf(LocalDate.parse(a.inicio), hoje).toString(), hora = a.hora.take(5),
-      fim = a.fim, horaFim = a.horaFim?.take(5) ?: "23:59", horas = a.horas ?: 3)
+      fim = a.fim, horaFim = a.horaFim?.take(5) ?: "23:59", horas = a.horas ?: 3, ate = a.ate)
   }
 }
+
+/** Guarda em JSON o que a pessoa preencheu: sobrevive a rotação, troca de tema e processo morto. */
+private inline fun <reified T> guardar(): Saver<T, String> =
+  Saver({ Json.encodeToString(it) }, { Json.decodeFromString<T>(it) })
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NovaTarefa(p: Painel, g: Grupo, editando: Agenda?, ocupado: Boolean, vm: AppVM, voltar: () -> Unit) {
   DisposableEffect(Unit) { vm.prepararIa(); onDispose { vm.soltarIa() } }
+  LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.soltarIa() }
   val listas = p.listas.filter { it.grupo == g.id }
   val hoje = LocalDate.now()
   val inicial = remember {
     editando?.let { Formulario.de(it, hoje) } ?: Formulario.novo(listas.firstOrNull()?.id.orEmpty(), hoje)
   }
   FormularioTarefa(p, g, editando != null, ocupado, inicial,
-    editando?.let { a -> Avaliacao(Tipo.de(a.type), a.effort, a.duration, a.unpleasant, Motor.entries.first { it.slug == a.engine }) },
+    editando?.let { a -> Avaliacao(Tipo.de(a.type), a.effort, a.duration, a.unpleasant, Motor.entries.firstOrNull { it.slug == a.engine } ?: Motor.REGRAS) },
     avaliar = vm::avaliar, voltar = voltar) { f, a ->
     val titulo = f.titulo.trim()
     when {
@@ -160,10 +174,10 @@ fun NovaTarefa(p: Painel, g: Grupo, editando: Agenda?, ocupado: Boolean, vm: App
 @Composable
 fun FormularioTarefa(p: Painel, g: Grupo, editando: Boolean, ocupado: Boolean, inicial: Formulario, notas: Avaliacao?,
   avaliar: suspend (String) -> Avaliacao, voltar: () -> Unit, salvar: (Formulario, Avaliacao) -> Unit) {
-  var f by remember { mutableStateOf(inicial) }
+  var f by rememberSaveable(stateSaver = guardar<Formulario>()) { mutableStateOf(inicial) }
   var titulo by rememberSaveable { mutableStateOf(inicial.titulo) }
-  var nota by remember { mutableStateOf(notas) }
-  var avaliado by remember { mutableStateOf(if (notas != null) inicial.titulo.trim() else null) }
+  var nota by rememberSaveable(stateSaver = guardar<Avaliacao?>()) { mutableStateOf(notas) }
+  var avaliado by rememberSaveable { mutableStateOf(if (notas != null) inicial.titulo.trim() else null) }
   var pensando by remember { mutableStateOf(false) }
   var erro by remember { mutableStateOf<String?>(null) }
   val escopo = rememberCoroutineScope()
@@ -316,6 +330,17 @@ private fun Repetir(f: Formulario, zona: ZoneId, mudar: (Formulario) -> Unit) {
     "duracao" -> Escolha("Duração do prazo", listOf(1, 2, 3, 4, 6, 8, 12, 24, 48, 72, 168).map { "$it" to if (it < 48) "$it h" else "${it / 24} dias" },
       "${f.horas}") { mudar(f.copy(horas = it.toInt())) }
   }
+  if (f.quando == 2) {
+    val ate = f.ate
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text("Data final", Modifier.weight(1f))
+      if (ate == null) TextButton({ mudar(f.copy(ate = LocalDate.parse(f.inicio).plusMonths(1).toString())) }) { Text("Sem data final") }
+      else {
+        BotaoData(ate) { mudar(f.copy(ate = it)) }
+        TextButton({ mudar(f.copy(ate = null)) }) { Text("Tirar") }
+      }
+    }
+  }
   Text("A tarefa nasce sozinha no horário e avisa todos do grupo. Ocorrências de hoje que já começaram ficam para a próxima.",
     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
@@ -347,6 +372,6 @@ fun BotaoHora(valor: String, escolher: (String) -> Unit) {
     val estado = rememberTimePickerState(h, m, is24Hour = true)
     AlertDialog({ aberto = false }, confirmButton = {
       TextButton({ escolher("%02d:%02d".format(estado.hour, estado.minute)); aberto = false }) { Text("Escolher") }
-    }, dismissButton = { TextButton({ aberto = false }) { Text("Voltar") } }, text = { TimePicker(estado) })
+    }, dismissButton = { TextButton({ aberto = false }) { Text("Voltar") } }, text = { Column(Modifier.verticalScroll(rememberScrollState())) { TimePicker(estado) } })
   }
 }

@@ -182,7 +182,8 @@ fun Confirmar(titulo: String, texto: String, sim: String, aoFechar: () -> Unit, 
 )
 
 @Composable
-fun PedirTexto(titulo: String, rotulo: String, sim: String, aoFechar: () -> Unit, email: Boolean = false, aoConfirmar: (String) -> Unit) {
+fun PedirTexto(titulo: String, rotulo: String, sim: String, aoFechar: () -> Unit, email: Boolean = false,
+  ocupado: Boolean = false, aoConfirmar: (String) -> Unit) {
   var texto by rememberSaveable { mutableStateOf("") }
   AlertDialog(
     onDismissRequest = aoFechar,
@@ -191,7 +192,7 @@ fun PedirTexto(titulo: String, rotulo: String, sim: String, aoFechar: () -> Unit
       OutlinedTextField(texto, { texto = it.take(if (email) 254 else 60) }, label = { Text(rotulo) }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = if (email) KeyboardType.Email else KeyboardType.Text))
     },
-    confirmButton = { TextButton({ aoConfirmar(texto.trim()) }, enabled = texto.isNotBlank()) { Text(sim) } },
+    confirmButton = { TextButton({ aoConfirmar(texto.trim()) }, enabled = !ocupado && texto.isNotBlank()) { Text(if (ocupado) "Enviando…" else sim) } },
     dismissButton = { TextButton(aoFechar) { Text("Voltar") } },
   )
 }

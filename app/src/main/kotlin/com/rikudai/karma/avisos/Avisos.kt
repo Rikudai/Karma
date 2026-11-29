@@ -28,6 +28,7 @@ import com.rikudai.karma.grafo
 import io.github.jan.supabase.auth.status.SessionStatus
 import java.time.Instant
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -59,13 +60,16 @@ class Avisos(private val context: Context, private val repo: KarmaRepo) {
   private val nm = NotificationManagerCompat.from(context)
 
   fun criarCanais() {
-    nm.createNotificationChannel(NotificationChannel(SOM, "Tarefas e karma", NotificationManager.IMPORTANCE_HIGH))
-    nm.createNotificationChannel(NotificationChannel(SILENCIO, "Andamento do prazo", NotificationManager.IMPORTANCE_LOW))
+    listOf("tarefas" to "Tarefas do grupo", "prazo" to "Prazos que soam", "karma" to "Karma e títulos", "convite" to "Convites")
+      .forEach { (id, nome) -> nm.createNotificationChannel(NotificationChannel(id, nome, NotificationManager.IMPORTANCE_HIGH)) }
+    nm.createNotificationChannel(NotificationChannel(SILENCIO, "Andamento e avisos sem som", NotificationManager.IMPORTANCE_LOW))
   }
 
   /** Busca avisos novos e mostra. Devolve true se chegou algum, para a tela se atualizar. */
   suspend fun buscar(): Boolean = trava.withLock {
     val eu = repo.eu ?: return false
+    // Sem permissão não lê nada: assim os avisos não se perdem antes de a pessoa permitir.
+    if (!permitido()) return false
     val chave = "ultimo-$eu"
     if (!prefs.contains(chave)) {
       // Primeiro acesso neste aparelho: não despeja o histórico.
@@ -73,7 +77,7 @@ class Avisos(private val context: Context, private val repo: KarmaRepo) {
       return false
     }
     val novos = repo.avisos(prefs.getLong(chave, 0))
-    if (novos.isEmpty()) return false
+    if (novos.isEmpty() || repo.eu != eu) return false
     val encerradas = novos.filter { it.kind == "tarefa_concluida" || it.kind == "tarefa_perdida" }.mapNotNull { it.tarefa }.toSet()
     // De cada tarefa, só o andamento mais recente interessa.
     val andamento = novos.filter { it.kind == "prazo" }.associateBy { it.tarefa }
@@ -82,30 +86,43 @@ class Avisos(private val context: Context, private val repo: KarmaRepo) {
     return true
   }
 
+  private fun permitido() = android.os.Build.VERSION.SDK_INT < 33 ||
+    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
   fun tirarDaBarra(tarefa: String) = nm.cancel(tarefa, 1)
 
   fun limpar() = nm.cancelAll()
 
   private fun mostrar(a: Aviso) {
     val t = textoDe(a, Instant.now()) ?: return
-    if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
-      android.os.Build.VERSION.SDK_INT >= 33) return
+    if (!permitido()) return
     val abrir = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java),
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-    val n = NotificationCompat.Builder(context, if (a.silent) SILENCIO else SOM)
+    val canal = when {
+      a.silent -> SILENCIO
+      a.kind == "prazo" -> "prazo"
+      a.kind == "convite" -> "convite"
+      a.kind == "categoria" || a.kind == "titulo" -> "karma"
+      else -> "tarefas"
+    }
+    val n = NotificationCompat.Builder(context, canal)
       .setSmallIcon(R.drawable.ic_aviso)
       .setContentTitle(t.titulo)
       .setContentText(t.corpo)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(t.corpo))
       .setContentIntent(abrir)
       .setAutoCancel(true)
       .setSilent(a.silent)
       .build()
     // Mesma tarefa, mesma notificação: o andamento atualiza em vez de empilhar.
-    nm.notify(a.tarefa ?: "aviso-${a.id}", 1, n)
+    try {
+      nm.notify(a.tarefa ?: "aviso-${a.id}", 1, n)
+    } catch (_: SecurityException) {
+      // A permissão foi retirada entre a checagem e o envio.
+    }
   }
 
   companion object {
-    private const val SOM = "som"
     private const val SILENCIO = "silencio"
     private val trava = Mutex()
   }
@@ -117,7 +134,14 @@ class AvisosWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     val g = applicationContext.grafo
     val estado = withTimeoutOrNull(20_000) { g.repo.sessao.first { it !is SessionStatus.Initializing } }
     if (estado !is SessionStatus.Authenticated) return Result.success()
-    return runCatching { g.avisos.buscar() }.fold({ Result.success() }, { Result.retry() })
+    return try {
+      g.avisos.buscar()
+      Result.success()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Throwable) {
+      Result.retry()
+    }
   }
 
   companion object {

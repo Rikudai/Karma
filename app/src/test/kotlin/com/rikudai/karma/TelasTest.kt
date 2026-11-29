@@ -163,7 +163,7 @@ class TelasTest {
 
   @Test fun perfil() {
     var usado: Pair<String?, Boolean>? = null
-    mostrar("perfil") { MeuPerfil(painel, listOf(Evento(1, "conclusao", 20.0, -6.5, daqui(-60)), Evento(2, "perda", 0.0, 45.0, daqui(-900)))) { s, a -> usado = s to a } }
+    mostrar("perfil") { MeuPerfil(painel, listOf(Evento(1, "conclusao", 20.0, -6.5, daqui(-60)), Evento(2, "perda", 0.0, 45.0, daqui(-900))), false) { s, a -> usado = s to a } }
     tela.onNodeWithText("+1260 positivo").assertExists()
     tela.onNodeWithText("−130 negativo").assertExists()
     tela.onNodeWithText("Rainha").performClick()
@@ -171,7 +171,7 @@ class TelasTest {
   }
 
   @Test fun avisoDeQueda() {
-    mostrar("perfil-queda") { MeuPerfil(painel.copy(saldos = listOf(Saldo("a", 1020.0, 0.0, "profissional"))), emptyList()) { _, _ -> } }
+    mostrar("perfil-queda") { MeuPerfil(painel.copy(saldos = listOf(Saldo("a", 1020.0, 0.0, "profissional"))), emptyList(), false) { _, _ -> } }
     tela.onNodeWithText("Faltam 20 pontos para você cair para Gente Boa.").assertIsDisplayed()
   }
 

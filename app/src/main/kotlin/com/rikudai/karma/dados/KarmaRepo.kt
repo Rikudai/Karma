@@ -11,6 +11,7 @@ import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.query.PostgrestQueryBuilder
 import java.io.IOException
 import java.time.Instant
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
@@ -43,7 +44,16 @@ class KarmaRepo(private val sb: SupabaseClient) {
     password = senha
   }
 
-  suspend fun sair() = sb.auth.signOut()
+  /** Sai mesmo sem internet: se o servidor não responder, apaga a sessão deste aparelho. */
+  suspend fun sair() {
+    try {
+      sb.auth.signOut()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Throwable) {
+      sb.auth.clearSession()
+    }
+  }
 
   suspend fun painel(eu: String): Painel = coroutineScope {
     val grupos = async { tabela("groups").select(Columns.raw("id,name,owner_id")) { order("created_at", Order.ASCENDING) }.decodeList<Grupo>() }

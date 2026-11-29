@@ -5,11 +5,13 @@ import com.rikudai.karma.dominio.Regras
 import com.rikudai.karma.dominio.Tipo
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+@Serializable
 data class Avaliacao(val tipo: Tipo, val esforco: Int, val duracao: Int, val desagrado: Int, val motor: Motor) {
   val pontos get() = Regras.pontos(esforco, duracao, desagrado)
 }

@@ -13,7 +13,7 @@ sealed interface EstadoModelo {
   data object Incompativel : EstadoModelo
   data object SemEspaco : EstadoModelo
   data object Ausente : EstadoModelo
-  data class Baixando(val porcento: Int) : EstadoModelo
+  data class Baixando(val porcento: Int, val esperandoRede: Boolean = false) : EstadoModelo
   data object Conferindo : EstadoModelo
   data object Pronto : EstadoModelo
   data object Falhou : EstadoModelo
@@ -28,6 +28,9 @@ class ModeloLocal(private val context: Context) {
   val arquivo get() = File(pasta ?: context.filesDir, "gemma-$REVISAO.litertlm")
 
   val pronto get() = prefs.getString(CONFERIDO, null) == SHA256 && arquivo.length() == TAMANHO
+
+  /** Há download em andamento ou terminado sem conferir. */
+  val pendente get() = prefs.getLong(ID, -1) >= 0
 
   private val memoriaOk: Boolean get() {
     val m = ActivityManager.MemoryInfo()
@@ -48,6 +51,7 @@ class ModeloLocal(private val context: Context) {
     prefs.edit().putLong(ID, dm.enqueue(pedido)).remove(FALHOU).apply()
   }
 
+  @Synchronized
   fun cancelar() {
     val id = prefs.getLong(ID, -1)
     if (id >= 0) dm.remove(id)
@@ -55,6 +59,7 @@ class ModeloLocal(private val context: Context) {
     parcial.delete()
   }
 
+  @Synchronized
   fun apagar() {
     cancelar()
     prefs.edit().remove(CONFERIDO).apply()
@@ -81,7 +86,8 @@ class ModeloLocal(private val context: Context) {
             else -> {
               val total = long(DownloadManager.COLUMN_TOTAL_SIZE_BYTES).takeIf { it > 0 } ?: TAMANHO
               return@withContext EstadoModelo.Baixando(
-                (long(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR) * 100 / total).toInt().coerceIn(0, 100))
+                (long(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR) * 100 / total).toInt().coerceIn(0, 100),
+                long(DownloadManager.COLUMN_STATUS).toInt() == DownloadManager.STATUS_PAUSED)
             }
           }
         }
@@ -90,8 +96,8 @@ class ModeloLocal(private val context: Context) {
     }
     when {
       !memoriaOk || pasta == null -> EstadoModelo.Incompativel
-      prefs.getBoolean(FALHOU, false) -> EstadoModelo.Falhou
       (pasta?.usableSpace ?: 0) < 4_000_000_000L -> EstadoModelo.SemEspaco
+      prefs.getBoolean(FALHOU, false) -> EstadoModelo.Falhou
       else -> EstadoModelo.Ausente
     }
   }
@@ -99,6 +105,7 @@ class ModeloLocal(private val context: Context) {
   @Synchronized
   private fun conferir(): EstadoModelo {
     if (pronto) return EstadoModelo.Pronto
+    if (!pendente) return EstadoModelo.Ausente // cancelado enquanto esperava a vez
     val ok = parcial.length() == TAMANHO && sha256(parcial) == SHA256
     if (!ok || !parcial.renameTo(arquivo)) {
       cancelar()

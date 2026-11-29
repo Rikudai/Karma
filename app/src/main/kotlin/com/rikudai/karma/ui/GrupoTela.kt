@@ -255,7 +255,7 @@ fun Pessoas(p: Painel, g: Grupo, ocupado: Boolean, convidar: (String, () -> Unit
     }
     item { TextButton({ fim = true }, enabled = !ocupado) { Text(if (dono) "Excluir grupo" else "Sair do grupo") } }
   }
-  if (convidando) PedirTexto("Convidar", "E-mail da pessoa", "Convidar", { convidando = false }, email = true) { convidar(it) { convidando = false } }
+  if (convidando) PedirTexto("Convidar", "E-mail da pessoa", "Convidar", { convidando = false }, email = true, ocupado = ocupado) { convidar(it) { convidando = false } }
   aRemover?.let { id ->
     Confirmar("Remover do grupo?", "${p.perfil(id)?.name ?: "A pessoa"} deixa de ver as listas.", "Remover", { aRemover = null }) { remover(id) }
   }

@@ -20,6 +20,7 @@ import com.rikudai.karma.ia.EstadoNano
 import io.github.jan.supabase.auth.status.SessionStatus
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +38,7 @@ data class Estado(
   val semInternet: Boolean = false,
   val ocupado: Boolean = false,
   val realizadas: List<Realizada>? = null,
+  val erroRealizadas: String? = null,
   val extrato: List<Evento>? = null,
   val proximas: Map<String, List<Proxima>> = emptyMap(),
   val modelo: EstadoModelo = EstadoModelo.Ausente,
@@ -57,7 +59,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
           is SessionStatus.Authenticated -> abrir()
           is SessionStatus.NotAuthenticated -> fechar()
           // Sem rede para renovar: segue com o que está em cache.
-          is SessionStatus.RefreshFailure -> if (g.repo.eu != null) abrir() else _estado.update { it.copy(semInternet = true) }
+          is SessionStatus.RefreshFailure -> if (g.repo.eu != null) abrir() else abrirDoCache()
           SessionStatus.Initializing -> Unit
         }
       }
@@ -74,7 +76,14 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     atualizar()
   }
 
-  private fun fechar() {
+  private suspend fun abrirDoCache() {
+    if (_estado.value.sessao == Sessao.DENTRO) return
+    val p = g.cache.ultima()?.let { g.cache.ler(it) }
+    _estado.value = Estado(sessao = Sessao.DENTRO, painel = p, semInternet = true,
+      erro = if (p == null) "Sem internet para renovar a sua sessão." else null)
+  }
+
+  private suspend fun fechar() {
     g.cache.limpar()
     g.avisos.limpar()
     _estado.value = Estado(sessao = Sessao.FORA)
@@ -86,6 +95,8 @@ class AppVM(app: Application) : AndroidViewModel(app) {
       if (_estado.value.sessao == Sessao.DENTRO) {
         atualizar()
         runCatching { g.avisos.buscar() }.onFailure { if (it is CancellationException) throw it }
+        // Download que terminou fora dos Ajustes: confere e passa a usar.
+        if (g.modelo.pendente) viewModelScope.launch { lerModelo() }
       }
       delay(20_000)
     }
@@ -97,7 +108,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
       val p = g.repo.painel(eu)
       if (g.repo.eu != eu) return
       _estado.update { it.copy(painel = p, erro = null, semInternet = false) }
-      g.cache.gravar(p)
+      g.cache.gravar(p) { g.repo.eu == eu }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Throwable) {
@@ -106,6 +117,10 @@ class AppVM(app: Application) : AndroidViewModel(app) {
   }
 
   fun tentarDeNovo() = viewModelScope.launch {
+    if (g.repo.eu == null) {
+      _recados.send("Ainda sem internet. Se preferir, saia da conta.")
+      return@launch
+    }
     _estado.update { it.copy(erro = null) }
     atualizar()
   }
@@ -154,12 +169,28 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     _recados.send("Perfil salvo.")
   }
 
-  fun carregarRealizadas() = ler { val r = g.repo.realizadas(); _estado.update { it.copy(realizadas = r) } }
-  fun carregarExtrato() = ler { val r = g.repo.extrato(); _estado.update { it.copy(extrato = r) } }
+  fun carregarRealizadas() = viewModelScope.launch {
+    val eu = g.repo.eu
+    _estado.update { it.copy(erroRealizadas = null) }
+    try {
+      val r = g.repo.realizadas()
+      if (g.repo.eu == eu) _estado.update { it.copy(realizadas = r) }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Throwable) {
+      _estado.update { it.copy(erroRealizadas = mensagemDe(e)) }
+    }
+  }
+  fun carregarExtrato() = ler {
+    val eu = g.repo.eu
+    val r = g.repo.extrato()
+    if (g.repo.eu == eu) _estado.update { it.copy(extrato = r) }
+  }
   fun carregarProximas(grupo: String) = ler { lerProximas(grupo) }
   private suspend fun lerProximas(grupo: String) {
+    val eu = g.repo.eu
     val r = g.repo.proximas(grupo)
-    _estado.update { it.copy(proximas = it.proximas + (grupo to r)) }
+    if (g.repo.eu == eu) _estado.update { it.copy(proximas = it.proximas + (grupo to r)) }
   }
 
   suspend fun avaliar(titulo: String) = g.avaliador.avaliar(titulo)
@@ -168,15 +199,32 @@ class AppVM(app: Application) : AndroidViewModel(app) {
 
   suspend fun acompanharModelo() {
     while (true) {
-      val m = g.modelo.estado { _estado.update { it.copy(modelo = EstadoModelo.Conferindo) } }
+      lerModelo()
       val n = g.nano.estado()
-      _estado.update { it.copy(modelo = m, nano = n) }
-      delay(if (m is EstadoModelo.Baixando) 1_000 else 4_000)
+      _estado.update { it.copy(nano = n) }
+      delay(if (_estado.value.modelo is EstadoModelo.Baixando) 1_000 else 4_000)
     }
   }
-  fun baixarModelo(soWifi: Boolean) = viewModelScope.launch { runCatching { g.modelo.baixar(soWifi) } }
-  fun apagarModelo() { g.modelo.apagar() }
-  fun baixarNano() = viewModelScope.launch { g.nano.baixar() }
+  fun baixarModelo(soWifi: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+    try {
+      g.modelo.baixar(soWifi)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Throwable) {
+      _recados.send("Este aparelho não conseguiu iniciar o download.")
+    }
+    lerModelo()
+  }
+  fun apagarModelo() = viewModelScope.launch(Dispatchers.IO) {
+    g.gemma.fecharAgora() // o arquivo não pode sumir com o motor nativo lendo
+    g.modelo.apagar()
+    lerModelo()
+  }
+  fun baixarNano() = viewModelScope.launch { if (!g.nano.baixar()) _recados.send("O Android não conseguiu ativar o Gemini Nano agora.") }
+  private suspend fun lerModelo() {
+    val m = g.modelo.estado { _estado.update { it.copy(modelo = EstadoModelo.Conferindo) } }
+    _estado.update { it.copy(modelo = m) }
+  }
 
   private fun ler(bloco: suspend () -> Unit) = viewModelScope.launch {
     try { bloco() } catch (e: CancellationException) { throw e } catch (e: Throwable) { _recados.send(mensagemDe(e)) }

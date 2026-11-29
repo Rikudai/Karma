@@ -86,18 +86,19 @@ fun Inicio(e: Estado, p: Painel, vm: AppVM, abrirGrupo: (String) -> Unit, abrirA
       when (aba) {
         0 -> Grupos(p, e.ocupado, abrirGrupo, { criando = true }, vm::aceitar, vm::recusar)
         1 -> {
-          LaunchedEffect(e.realizadas == null) { if (e.realizadas == null) vm.carregarRealizadas() }
           LaunchedEffect(Unit) { vm.carregarRealizadas() }
-          Realizadas(p, e.realizadas)
+          if (e.realizadas == null && e.erroRealizadas != null)
+            Vazio("Não foi possível carregar", e.erroRealizadas, "Tentar de novo") { vm.carregarRealizadas() }
+          else Realizadas(p, e.realizadas)
         }
         else -> {
           LaunchedEffect(Unit) { vm.carregarExtrato() }
-          MeuPerfil(p, e.extrato, vm::usarTitulo)
+          MeuPerfil(p, e.extrato, e.ocupado, vm::usarTitulo)
         }
       }
     }
   }
-  if (criando) PedirTexto("Novo grupo", "Nome do grupo", "Criar", { criando = false }) { vm.criarGrupo(it) { criando = false } }
+  if (criando) PedirTexto("Novo grupo", "Nome do grupo", "Criar", { criando = false }, ocupado = e.ocupado) { vm.criarGrupo(it) { criando = false } }
 }
 
 @Composable
@@ -178,7 +179,7 @@ fun Realizadas(p: Painel, lista: List<Realizada>?) {
 }
 
 @Composable
-fun MeuPerfil(p: Painel, extrato: List<Evento>?, usarTitulo: (String?, Boolean) -> Unit) {
+fun MeuPerfil(p: Painel, extrato: List<Evento>?, ocupado: Boolean, usarTitulo: (String?, Boolean) -> Unit) {
   val s = p.saldo(p.eu)
   val perfil = p.perfil(p.eu)
   val meus = p.ganhos.filter { it.pessoa == p.eu }.map { it.slug }.toSet()
@@ -193,8 +194,10 @@ fun MeuPerfil(p: Painel, extrato: List<Evento>?, usarTitulo: (String?, Boolean) 
             Text(s.categoria.nome, style = MaterialTheme.typography.titleLarge, color = LocalKarma.current.de(s.categoria))
           }
           Balanca(s)
-          s.folga?.takeIf { it < 50 }?.let {
-            Text("Faltam $it pontos para você cair para ${Categoria.entries[s.categoria.ordinal + 1].nome}.",
+          val abaixo = Categoria.entries.getOrNull(s.categoria.ordinal + 1)
+          val folga = s.folga
+          if (abaixo != null && folga != null && folga < 50) {
+            Text(if (folga < 1) "No limite para cair para ${abaixo.nome}." else "Faltam ${pontos(folga)} para você cair para ${abaixo.nome}.",
               color = LocalKarma.current.urgente, style = MaterialTheme.typography.bodyMedium)
           }
         }
@@ -212,11 +215,11 @@ fun MeuPerfil(p: Painel, extrato: List<Evento>?, usarTitulo: (String?, Boolean) 
         val emUso = perfil?.titulo == t.slug
         when {
           !meu -> Unit
-          emUso -> TextButton({ usarTitulo(null, false) }) { Text("Tirar") }
-          t.alternativo == null -> TextButton({ usarTitulo(t.slug, false) }) { Text("Usar") }
+          emUso -> TextButton({ usarTitulo(null, false) }, enabled = !ocupado) { Text("Tirar") }
+          t.alternativo == null -> TextButton({ usarTitulo(t.slug, false) }, enabled = !ocupado) { Text("Usar") }
           else -> {
-            TextButton({ usarTitulo(t.slug, false) }) { Text(t.name.substringBefore(' ')) }
-            TextButton({ usarTitulo(t.slug, true) }) { Text(t.alternativo.substringBefore(' ')) }
+            TextButton({ usarTitulo(t.slug, false) }, enabled = !ocupado) { Text(t.name.substringBefore(' ')) }
+            TextButton({ usarTitulo(t.slug, true) }, enabled = !ocupado) { Text(t.alternativo.substringBefore(' ')) }
           }
         }
       }

@@ -52,7 +52,7 @@ fun Ajustes(e: Estado, p: Painel, vm: AppVM, voltar: () -> Unit) {
     Column(Modifier.padding(borda).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp)) {
       PerfilAjustes(p, e.ocupado, vm::salvarPerfil)
-      CartaoIa(e.modelo, e.nano, { vm.baixarModelo(it) }, vm::apagarModelo, { vm.baixarNano() })
+      CartaoIa(e.modelo, e.nano, { vm.baixarModelo(it) }, { vm.apagarModelo() }, { vm.baixarNano() })
       Secao("Avisos")
       Text("Com o app aberto, os avisos chegam em até 20 segundos. Com ele fechado, nesta versão de teste, em até 15 minutos ou mais, " +
         "conforme a economia de bateria do aparelho.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -69,10 +69,9 @@ private fun PerfilAjustes(p: Painel, ocupado: Boolean, salvar: (String, String, 
   var de by rememberSaveable { mutableStateOf(eu.silencioDe.take(5)) }
   var ate by rememberSaveable { mutableStateOf(eu.silencioAte.take(5)) }
   OutlinedTextField(nome, { nome = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Seu nome") }, singleLine = true)
+  Text("Avisos sem som, de e até")
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text("Avisos sem som", Modifier.weight(1f))
     BotaoHora(de) { de = it }
-    Text("às")
     BotaoHora(ate) { ate = it }
   }
   Button({ salvar(nome.trim(), ZoneId.systemDefault().id, de, ate) }, enabled = !ocupado && nome.isNotBlank()) { Text("Salvar perfil") }
@@ -102,7 +101,7 @@ fun CartaoIa(m: EstadoModelo, n: EstadoNano, baixar: (Boolean) -> Unit, apagar: 
           TextButton({ confirmar = true }) { Text("Apagar e liberar 2,6 GB") }
         }
         is EstadoModelo.Baixando -> {
-          Text("Gemma 4: baixando, ${m.porcento}%")
+          Text(if (m.esperandoRede) "Gemma 4: esperando a rede (${m.porcento}%)" else "Gemma 4: baixando, ${m.porcento}%")
           LinearProgressIndicator({ m.porcento / 100f }, Modifier.fillMaxWidth().semantics { contentDescription = "Download do Gemma 4" })
           OutlinedButton(apagar) { Text("Cancelar download") }
         }

@@ -13,6 +13,7 @@ import com.rikudai.karma.dominio.Motor
 import java.io.File
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -28,11 +29,13 @@ class Gemma(context: Context, private val modelo: ModeloLocal) : AvaliadorDeTare
     SupervisorJob() + Executors.newSingleThreadExecutor { Thread(it, "gemma") }.asCoroutineDispatcher())
   private var motor: Engine? = null
   private var descarga: Job? = null
+  private var pendente: Deferred<Avaliacao?>? = null
+  private var gpuProvada = false
 
   /** Chamado ao abrir "Nova tarefa": o carregamento pode levar 10 s. */
   fun preparar() {
     descarga?.cancel()
-    if (modelo.pronto) escopo.launch { runCatching { carregar() } }
+    escopo.launch { if (modelo.pronto) runCatching { carregar() } }
   }
 
   /** Libera a memória um minuto depois de a tela fechar. */
@@ -40,15 +43,33 @@ class Gemma(context: Context, private val modelo: ModeloLocal) : AvaliadorDeTare
     descarga?.cancel()
     descarga = escopo.launch {
       delay(60_000)
-      motor?.close()
-      motor = null
+      fechar()
     }
+  }
+
+  /** Fecha já, para apagar o arquivo com segurança. Espera a resposta em andamento terminar. */
+  suspend fun fecharAgora() {
+    descarga?.cancel()
+    pendente?.cancel()
+    escopo.async { fechar() }.await()
+  }
+
+  private fun fechar() {
+    val m = motor ?: return
+    motor = null
+    runCatching { m.close() }
+    // Fechou em paz sem chegar a responder: não conta como queda da GPU.
+    if (!gpuProvada) prefs.edit().putInt(QUEDAS_GPU, (prefs.getInt(QUEDAS_GPU, 0) - 1).coerceAtLeast(0)).commit()
   }
 
   override suspend fun avaliar(titulo: String): Avaliacao? {
     if (!modelo.pronto) return null
+    descarga?.cancel()
+    pendente?.cancel() // o pedido velho que ainda está na fila não atrasa este
     // A chamada nativa não é cancelável: se o tempo acabar, ela termina sozinha nesta thread.
-    return escopo.async { perguntar(titulo) }.await()
+    val tarefa = escopo.async { perguntar(titulo) }
+    pendente = tarefa
+    return try { tarefa.await() } finally { tarefa.cancel() }
   }
 
   private fun perguntar(titulo: String): Avaliacao? {
@@ -60,17 +81,24 @@ class Gemma(context: Context, private val modelo: ModeloLocal) : AvaliadorDeTare
     )
     return carregar().createConversation(config).use { c ->
       val r = c.sendMessage(Prompt.pergunta(titulo), maxOutputToken = 200, responseFormat = ResponseFormat.json(Prompt.ESQUEMA))
+      if (!gpuProvada) {
+        gpuProvada = true
+        prefs.edit().putInt(QUEDAS_GPU, 0).commit()
+      }
       Prompt.ler(r.toString(), Motor.GEMMA)
     }
   }
 
   private fun carregar(): Engine = motor ?: run {
-    // Se a GPU derrubou o app da última vez, a marca ficou gravada e usamos a CPU.
-    val novo = if (prefs.getBoolean(GPU_FALHOU, false)) iniciar(Backend.CPU()) else {
-      prefs.edit().putBoolean(GPU_FALHOU, true).commit()
-      runCatching { iniciar(Backend.GPU()) }
-        .onSuccess { prefs.edit().putBoolean(GPU_FALHOU, false).commit() }
-        .getOrElse { iniciar(Backend.CPU()) }
+    // Conta a tentativa antes: se o driver da GPU derrubar o app, a conta fica. Com duas quedas, só CPU.
+    val quedas = prefs.getInt(QUEDAS_GPU, 0)
+    val novo = if (quedas >= 2) iniciar(Backend.CPU()).also { gpuProvada = true } else {
+      prefs.edit().putInt(QUEDAS_GPU, quedas + 1).commit()
+      runCatching { iniciar(Backend.GPU()) }.getOrElse {
+        prefs.edit().putInt(QUEDAS_GPU, 2).commit()
+        gpuProvada = true // a partir daqui é CPU; não zera a conta
+        iniciar(Backend.CPU())
+      }
     }
     novo.also { motor = it }
   }
@@ -86,5 +114,5 @@ class Gemma(context: Context, private val modelo: ModeloLocal) : AvaliadorDeTare
     return e
   }
 
-  private companion object { const val GPU_FALHOU = "gpu_falhou" }
+  private companion object { const val QUEDAS_GPU = "quedas_gpu" }
 }
