@@ -40,3 +40,4 @@ supabase/tests/.pg/
 supabase/.temp/
 .superpowers/
 __pycache__/
+.local/

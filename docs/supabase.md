@@ -4,29 +4,17 @@
 - Migrações em `supabase/migrations`, aplicadas em ordem. Nenhum segredo fica neste repositório.
 - Testes locais, sem Docker: `cd supabase/tests && npm ci && npm test` (Postgres 17 real e descartável).
 
-## Estado em 2026-11-29
+## Estado em 2026-11-29: publicado
 
-Aplicadas: 1 a 3. Faltam: 4 a 9. O Supabase pede confirmação de uma pessoa para SQL que contém comandos
-de exclusão, e o modo automático não consegue responder. Por isso o restante é feito em terminal interativo.
+As 9 migrações estão aplicadas e o esquema é idêntico ao testado (tabela abaixo). Cadastro público por
+e-mail está **desligado** (`disable_signup`); as duas contas de teste foram criadas pelo administrador e as
+senhas ficam só em `.local/contas-de-teste.txt`, fora do Git. Ao ligar o login Google, reabrir o cadastro.
 
-## Publicar o restante
+Avisos de segurança esperados: só `rls_enabled_no_policy`, nível INFO, em `private.invite_quota`,
+`public.device_tokens` e `public.schedule_runs`, que o cliente não lê de propósito.
 
-Na pasta do projeto, em um terminal: `claude "Siga a seção Roteiro de docs/supabase.md"`
-
-### Roteiro
-
-1. Com `list_migrations` no projeto `qsjrvbwmveeivnequmxj`, confira que só as migrações 1 a 3 existem. Se não
-   for isso, pare e avise.
-2. Para cada arquivo de `supabase/migrations` de 4 a 9, em ordem: leia o arquivo e chame `apply_migration` com
-   `name` igual ao nome do arquivo sem `.sql` e `query` igual ao conteúdo, caractere por caractere. A pessoa
-   confirma na tela. Só siga se o resultado for `{"success":true}`. Com erro ou cancelamento, pare e avise.
-3. Rode `supabase/tests/fingerprint.sql` com `execute_sql` e compare com a tabela abaixo. `n` e `md5` iguais
-   provam que o publicado é o testado. Diferença em `acessos` ou `execucao` é problema de segurança: avise.
-4. Rode `get_advisors` (security). Os únicos avisos esperados são `rls_enabled_no_policy`, nível INFO, em
-   `private.invite_quota`, `public.device_tokens` e `public.schedule_runs`, que o cliente não lê de propósito.
-5. Dois minutos depois: `select status, return_message from cron.job_run_details order by start_time desc limit 3`
-   deve mostrar `succeeded`.
-6. Relate o resultado. Não crie usuários, não altere nada além disso.
+SQL com comandos de exclusão pede confirmação de uma pessoa quando vai pelo MCP. Para conferir o esquema:
+`supabase/tests/fingerprint.sql`.
 
 | kind | n | md5 |
 |---|---|---|
