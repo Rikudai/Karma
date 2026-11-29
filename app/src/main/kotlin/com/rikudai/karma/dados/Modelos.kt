@@ -1,0 +1,212 @@
+package com.rikudai.karma.dados
+
+import com.rikudai.karma.dominio.Categoria
+import com.rikudai.karma.dominio.Regras
+import com.rikudai.karma.dominio.Tipo
+import java.time.Instant
+import java.time.OffsetDateTime
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+
+fun instante(s: String): Instant = OffsetDateTime.parse(s).toInstant()
+
+@Serializable
+data class Perfil(
+  val id: String,
+  val name: String,
+  val tz: String = "America/Sao_Paulo",
+  @SerialName("quiet_start") val silencioDe: String = "22:00:00",
+  @SerialName("quiet_end") val silencioAte: String = "07:00:00",
+  @SerialName("active_title") val titulo: String? = null,
+  @SerialName("active_title_alt") val tituloAlt: Boolean = false,
+) {
+  companion object { const val COLUNAS = "id,name,tz,quiet_start,quiet_end,active_title,active_title_alt" }
+}
+
+@Serializable
+data class Saldo(
+  @SerialName("user_id") val pessoa: String,
+  val positive: Double = 0.0,
+  val negative: Double = 0.0,
+  val category: String = "indiferente",
+) {
+  val total get() = positive - negative
+  val categoria get() = Categoria.de(category)
+  val folga get() = Regras.folga(total)
+}
+
+@Serializable data class Grupo(val id: String, val name: String, @SerialName("owner_id") val dono: String)
+
+@Serializable data class Membro(@SerialName("group_id") val grupo: String, @SerialName("user_id") val pessoa: String)
+
+@Serializable data class Lista(val id: String, @SerialName("group_id") val grupo: String, val name: String)
+
+@Serializable
+data class Tarefa(
+  val id: String,
+  @SerialName("list_id") val lista: String,
+  @SerialName("group_id") val grupo: String,
+  @SerialName("created_by") val criador: String? = null,
+  val title: String,
+  val type: String,
+  val points: Int,
+  val engine: String = "regras",
+  @SerialName("starts_at") val inicioTexto: String,
+  @SerialName("deadline_at") val prazoTexto: String? = null,
+  val status: String = "aberta",
+  @SerialName("schedule_id") val agenda: String? = null,
+) {
+  val inicio: Instant get() = instante(inicioTexto)
+  val prazo: Instant? get() = prazoTexto?.let(::instante)
+  val tipo get() = Tipo.de(type)
+
+  fun valor(agora: Instant) = Regras.valorAtual(points, inicio, prazo, agora)
+  fun podeCancelar(pessoa: String, agora: Instant) = criador == pessoa &&
+    (prazo == null || !agora.isAfter(inicio.plusSeconds(600)))
+
+  companion object {
+    const val COLUNAS = "id,list_id,group_id,created_by,title,type,points,engine,starts_at,deadline_at,status,schedule_id"
+  }
+}
+
+@Serializable
+data class Agenda(
+  val id: String,
+  @SerialName("list_id") val lista: String,
+  @SerialName("group_id") val grupo: String,
+  @SerialName("created_by") val criador: String? = null,
+  val title: String,
+  val type: String,
+  val effort: Int,
+  val duration: Int,
+  val unpleasant: Int,
+  val points: Int,
+  val engine: String,
+  val repeat: String,
+  val weekdays: List<Int>? = null,
+  @SerialName("month_day") val diaDoMes: Int? = null,
+  @SerialName("start_date") val inicio: String,
+  @SerialName("until_date") val ate: String? = null,
+  @SerialName("start_time") val hora: String,
+  @SerialName("end_kind") val fim: String,
+  @SerialName("end_time") val horaFim: String? = null,
+  @SerialName("end_hours") val horas: Int? = null,
+  val paused: Boolean = false,
+  @SerialName("skip_date") val pulada: String? = null,
+) {
+  companion object {
+    const val COLUNAS = "id,list_id,group_id,created_by,title,type,effort,duration,unpleasant,points,engine,repeat," +
+      "weekdays,month_day,start_date,until_date,start_time,end_kind,end_time,end_hours,paused,skip_date"
+  }
+}
+
+@Serializable
+data class Proxima(
+  @SerialName("schedule_id") val agenda: String,
+  val title: String,
+  val points: Int,
+  @SerialName("starts_at") val inicioTexto: String,
+  @SerialName("deadline_at") val prazoTexto: String? = null,
+)
+
+@Serializable
+data class Realizada(
+  val id: String,
+  @SerialName("user_id") val pessoa: String,
+  @SerialName("group_id") val grupo: String? = null,
+  val title: String,
+  val type: String,
+  val points: Int,
+  val awarded: Int,
+  @SerialName("completed_at") val quando: String,
+)
+
+@Serializable
+data class Titulo(
+  val slug: String,
+  val name: String,
+  @SerialName("name_alt") val alternativo: String? = null,
+  val rule: String,
+  val type: String? = null,
+  val threshold: Int,
+  val sort: Int,
+) {
+  fun nome(alt: Boolean) = if (alt) alternativo ?: name else name
+  val condicao get() = when (rule) {
+    "tipo" -> "$threshold tarefas de ${Tipo.de(type).nome.lowercase()}"
+    "primeira" -> "Primeira tarefa concluída"
+    "total" -> "$threshold tarefas concluídas"
+    "dia" -> "$threshold tarefas em um dia"
+    "sequencia" -> "$threshold dias seguidos com tarefa"
+    "ultimo_minuto" -> "Concluir com menos de $threshold% do prazo"
+    "pontos_tarefa" -> "Uma tarefa de $threshold pontos ou mais"
+    "pontos_total" -> "$threshold pontos ganhos no total"
+    else -> "De Desleixado a Gente Boa"
+  }
+}
+
+@Serializable
+data class TituloGanho(@SerialName("user_id") val pessoa: String, val slug: String)
+
+@Serializable
+data class Evento(
+  val id: Long,
+  val kind: String,
+  @SerialName("delta_positive") val positivo: Double,
+  @SerialName("delta_negative") val negativo: Double,
+  val at: String,
+)
+
+@Serializable
+data class Convite(
+  val id: String,
+  @SerialName("group_name") val grupo: String,
+  @SerialName("inviter_name") val de: String? = null,
+)
+
+@Serializable
+data class ConviteEnviado(val id: String, @SerialName("group_id") val grupo: String, val email: String, val status: String)
+
+@Serializable
+data class Aviso(
+  val id: Long,
+  val kind: String,
+  @SerialName("task_id") val tarefa: String? = null,
+  val payload: JsonObject = JsonObject(emptyMap()),
+  val silent: Boolean = false,
+)
+
+@Serializable
+data class Conclusao(
+  val awarded: Int,
+  val positive: Double,
+  val negative: Double,
+  val category: String,
+  @SerialName("new_titles") val titulos: List<String> = emptyList(),
+)
+
+/** Tudo que as telas principais precisam. Também é o que fica em cache para ver sem internet. */
+@Serializable
+data class Painel(
+  val eu: String,
+  val grupos: List<Grupo> = emptyList(),
+  val membros: List<Membro> = emptyList(),
+  val perfis: List<Perfil> = emptyList(),
+  val saldos: List<Saldo> = emptyList(),
+  val listas: List<Lista> = emptyList(),
+  val tarefas: List<Tarefa> = emptyList(),
+  val agendas: List<Agenda> = emptyList(),
+  val titulos: List<Titulo> = emptyList(),
+  val ganhos: List<TituloGanho> = emptyList(),
+  val convites: List<Convite> = emptyList(),
+  val enviados: List<ConviteEnviado> = emptyList(),
+) {
+  fun perfil(id: String?) = perfis.firstOrNull { it.id == id }
+  fun saldo(id: String) = saldos.firstOrNull { it.pessoa == id } ?: Saldo(id)
+  fun nomeTitulo(p: Perfil?) = p?.titulo?.let { s -> titulos.firstOrNull { it.slug == s }?.nome(p.tituloAlt) }
+  fun membrosDe(grupo: String) = membros.filter { it.grupo == grupo }.mapNotNull { perfil(it.pessoa) }
+    .sortedWith(compareBy({ it.id != eu }, { it.name }))
+  fun abertas(grupo: String) = tarefas.filter { it.grupo == grupo }
+    .sortedWith(compareBy(nullsLast<Instant>()) { it.prazo })
+}

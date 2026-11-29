@@ -1,0 +1,121 @@
+package com.rikudai.karma
+
+import com.rikudai.karma.dados.KarmaRepo
+import com.rikudai.karma.dados.Repeticao
+import com.rikudai.karma.dados.mensagemDe
+import com.rikudai.karma.dominio.Motor
+import com.rikudai.karma.dominio.Tipo
+import com.rikudai.karma.ia.Avaliacao
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.MemoryCodeVerifierCache
+import io.github.jan.supabase.auth.MemorySessionManager
+import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.serializer.KotlinXSerializer
+import java.time.Instant
+import java.time.LocalDate
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Fala com o servidor de verdade. Só roda com contas descartáveis nas variáveis KARMA_VIVO_*. */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = android.app.Application::class)
+class VivoTest {
+  private fun novo() = KarmaRepo(createSupabaseClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY) {
+    defaultSerializer = KotlinXSerializer(Json { ignoreUnknownKeys = true; explicitNulls = true })
+    install(Auth) {
+      sessionManager = MemorySessionManager()
+      codeVerifierCache = MemoryCodeVerifierCache()
+      enableLifecycleCallbacks = false
+    }
+    install(Postgrest)
+  })
+  private suspend fun recusa(texto: String, bloco: suspend () -> Unit) {
+    val e = runCatching { bloco() }.exceptionOrNull()
+    assertNotNull("deveria recusar: $texto", e)
+    assertTrue(mensagemDe(e!!), mensagemDe(e).contains(texto))
+  }
+
+  @Test fun deUmaPontaAOutra() = runBlocking {
+    val contas = System.getenv("KARMA_VIVO_CONTAS")
+    assumeTrue(contas != null)
+    val (e1, s1, e2, s2) = contas!!.split("|")
+    val a = novo()
+    val b = novo()
+    recusa("E-mail ou senha incorretos") { a.entrar(e1, "errada-mesmo") }
+    a.entrar(e1, s1); b.entrar(e2, s2)
+    val ida = a.eu!!
+    val idb = b.eu!!
+    assertEquals(20, a.painel(ida).titulos.size)
+    val marca = b.avisos(null).firstOrNull()?.id ?: 0
+    val g = a.criarGrupo("Prova \"viva\" 🧽")
+    recusa("Convite inválido") { a.convidar(g, "sem-arroba") }
+    a.convidar(g, e2.uppercase())
+    assertEquals(1, a.painel(ida).enviados.size)
+    val convite = b.painel(idb).convites.single()
+    assertEquals("Prova \"viva\" 🧽", convite.grupo)
+    b.aceitar(convite.id)
+    var pb = b.painel(idb)
+    assertEquals(2, pb.membrosDe(g).size)
+    assertEquals(idb, pb.membrosDe(g).first().id)
+    assertTrue("membro comum não vê e-mails", pb.enviados.isEmpty())
+    val lista = pb.listas.single().id
+    a.criarLista(g, "Mercado")
+    val nota = Avaliacao(Tipo.COZINHA, 2, 3, 3, Motor.GEMMA)
+    val t1 = b.criarTarefa(lista, "Lavar a louça", nota, Instant.now().plusSeconds(7200))
+    val t2 = a.criarTarefa(lista, "Sem prazo", nota.copy(motor = Motor.REGRAS), null)
+    recusa("1 hora") { a.criarTarefa(lista, "x", nota, Instant.now().plusSeconds(60)) }
+    recusa("120 caracteres") { a.criarTarefa(lista, "   ", nota, null) }
+    pb = b.painel(idb)
+    assertEquals(listOf(t1, t2), pb.abertas(g).map { it.id })
+    assertEquals(20, pb.abertas(g)[0].valor(Instant.now()))
+    assertEquals(20, pb.abertas(g)[0].points)
+    val c = a.concluir(t1)
+    assertEquals(20, c.awarded)
+    assertEquals(listOf("primeira"), c.titulos)
+    recusa("já foi concluída") { b.concluir(t1) }
+    recusa("não faz parte") { b.cancelar(t2) }
+    a.cancelar(t2)
+    a.usarTitulo("primeira", false)
+    val pa = a.painel(ida)
+    assertEquals("Primeira de muitas", pa.nomeTitulo(pa.perfil(ida)))
+    assertEquals(20.0, b.painel(idb).saldo(ida).positive, 0.0)
+    recusa("não desbloqueou") { b.usarTitulo("lenda", false) }
+    assertEquals(1, b.realizadas().size)
+    assertEquals(1, a.extrato().size)
+    assertTrue("extrato é só da pessoa", b.extrato().isEmpty())
+    val terca = Repeticao("semanal", listOf(2), null, LocalDate.now().toString(), null, "08:00", "hora", "23:59", null)
+    a.agendar(lista, "Tirar o lixo", nota, terca)
+    val ag = b.painel(idb).agendas.single()
+    assertEquals(listOf(2), ag.weekdays)
+    assertTrue(b.proximas(g).size in 1..3)
+    recusa("Só quem criou") { b.pausarAgenda(ag.id, true) }
+    recusa("pelo menos 1 hora") { a.agendar(lista, "x", nota, terca.copy(horaFim = "08:10")) }
+    a.editarAgenda(ag.id, "Lixo reciclável", nota, terca.copy(tipo = "mensal", diaDoMes = 31))
+    assertEquals(31, a.painel(ida).agendas.single().diaDoMes)
+    a.agendar(lista, "Diária", nota, Repeticao("diaria", inicio = LocalDate.now().toString(), hora = "13:00", fim = "duracao", horas = 3))
+    a.agendar(lista, "Uma vez", nota, Repeticao("uma_vez", inicio = LocalDate.now().plusDays(1).toString(), hora = "19:00", fim = "sem_prazo"))
+    a.pularProxima(ag.id); a.pausarAgenda(ag.id, true); a.excluirAgenda(ag.id)
+    assertEquals(2, a.painel(ida).agendas.size)
+    a.salvarPerfil("Ana Ç", "America/Sao_Paulo", "23:00", "06:30")
+    assertEquals("Ana Ç", b.painel(idb).perfil(ida)!!.name)
+    val avisos = b.avisos(marca).map { it.kind }
+    assertTrue(avisos.toString(), avisos.containsAll(listOf("convite", "tarefa_nova", "tarefa_concluida")))
+    recusa("Só quem criou") { a.sairDoGrupo(g) }
+    b.sairDoGrupo(g)
+    assertFalse(b.painel(idb).grupos.any { it.id == g })
+    a.excluirGrupo(g)
+    assertEquals(1, a.realizadas().size)
+    a.sair()
+    assertEquals(null, a.eu)
+  }
+}

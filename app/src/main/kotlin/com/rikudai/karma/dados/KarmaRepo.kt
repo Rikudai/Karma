@@ -1,0 +1,178 @@
+package com.rikudai.karma.dados
+
+import com.rikudai.karma.ia.Avaliacao
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.postgrest.query.PostgrestQueryBuilder
+import java.io.IOException
+import java.time.Instant
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** Regra de repetição escolhida na tela. Datas ISO, horas HH:mm. */
+data class Repeticao(
+  val tipo: String,
+  val dias: List<Int> = emptyList(),
+  val diaDoMes: Int? = null,
+  val inicio: String,
+  val ate: String? = null,
+  val hora: String,
+  val fim: String,
+  val horaFim: String? = null,
+  val horas: Int? = null,
+)
+
+/** Leitura por tabela (RLS filtra), escrita só por função do banco. */
+class KarmaRepo(private val sb: SupabaseClient) {
+  val sessao get() = sb.auth.sessionStatus
+  val eu: String? get() = sb.auth.currentUserOrNull()?.id
+
+  suspend fun entrar(email: String, senha: String) = sb.auth.signInWith(Email) {
+    this.email = email.trim()
+    password = senha
+  }
+
+  suspend fun sair() = sb.auth.signOut()
+
+  suspend fun painel(eu: String): Painel = coroutineScope {
+    val grupos = async { tabela("groups").select(Columns.raw("id,name,owner_id")) { order("created_at", Order.ASCENDING) }.decodeList<Grupo>() }
+    val membros = async { tabela("group_members").select(Columns.raw("group_id,user_id")).decodeList<Membro>() }
+    val perfis = async { tabela("profiles").select(Columns.raw(Perfil.COLUNAS)).decodeList<Perfil>() }
+    val saldos = async { tabela("karma_balances").select(Columns.raw("user_id,positive,negative,category")).decodeList<Saldo>() }
+    val listas = async { tabela("task_lists").select(Columns.raw("id,group_id,name")) { order("created_at", Order.ASCENDING) }.decodeList<Lista>() }
+    val tarefas = async { tabela("tasks").select(Columns.raw(Tarefa.COLUNAS)) { filter { eq("status", "aberta") } }.decodeList<Tarefa>() }
+    val agendas = async { tabela("task_schedules").select(Columns.raw(Agenda.COLUNAS)) { order("created_at", Order.ASCENDING) }.decodeList<Agenda>() }
+    val titulos = async { tabela("titles").select(Columns.raw("slug,name,name_alt,rule,type,threshold,sort")) { order("sort", Order.ASCENDING) }.decodeList<Titulo>() }
+    val ganhos = async { tabela("user_titles").select(Columns.raw("user_id,slug")).decodeList<TituloGanho>() }
+    val convites = async { sb.postgrest.rpc("my_invites").decodeList<Convite>() }
+    val enviados = async { tabela("group_invites").select(Columns.raw("id,group_id,email,status")) { filter { eq("status", "pendente") } }.decodeList<ConviteEnviado>() }
+    Painel(eu, grupos.await(), membros.await(), perfis.await(), saldos.await(), listas.await(), tarefas.await(),
+      agendas.await(), titulos.await(), ganhos.await(), convites.await(), enviados.await())
+  }
+
+  suspend fun realizadas(): List<Realizada> =
+    tabela("completions").select(Columns.raw("id,user_id,group_id,title,type,points,awarded,completed_at")) {
+      order("completed_at", Order.DESCENDING)
+      limit(200)
+    }.decodeList()
+
+  suspend fun extrato(): List<Evento> =
+    tabela("karma_events").select(Columns.raw("id,kind,delta_positive,delta_negative,at")) {
+      order("id", Order.DESCENDING)
+      limit(60)
+    }.decodeList()
+
+  suspend fun proximas(grupo: String): List<Proxima> = sb.postgrest.rpc("upcoming", json {
+    put("p_group", grupo)
+    put("p_days", 14)
+  }).decodeList()
+
+  /** Avisos depois de [depois]. Com [depois] nulo, só o mais recente, para marcar onde a leitura começa. */
+  suspend fun avisos(depois: Long?): List<Aviso> =
+    tabela("notification_outbox").select(Columns.raw("id,kind,task_id,payload,silent")) {
+      if (depois != null) filter { gt("id", depois) }
+      order("id", if (depois == null) Order.DESCENDING else Order.ASCENDING)
+      limit(if (depois == null) 1 else 100)
+    }.decodeList()
+
+  suspend fun criarGrupo(nome: String): String = rpc("create_group") { put("p_name", nome) }.decodeAs()
+  suspend fun criarLista(grupo: String, nome: String): String =
+    rpc("create_list") { put("p_group", grupo); put("p_name", nome) }.decodeAs()
+  suspend fun convidar(grupo: String, email: String) { rpc("invite_member") { put("p_group", grupo); put("p_email", email) } }
+  suspend fun aceitar(convite: String) { rpc("accept_invite") { put("p_invite", convite) } }
+  suspend fun recusar(convite: String) { rpc("decline_invite") { put("p_invite", convite) } }
+  suspend fun sairDoGrupo(grupo: String) { rpc("leave_group") { put("p_group", grupo) } }
+  suspend fun remover(grupo: String, pessoa: String) { rpc("remove_member") { put("p_group", grupo); put("p_user", pessoa) } }
+  suspend fun excluirGrupo(grupo: String) { rpc("delete_group") { put("p_group", grupo) } }
+
+  suspend fun criarTarefa(lista: String, titulo: String, a: Avaliacao, prazo: Instant?): String =
+    rpc("create_task") {
+      put("p_list", lista)
+      notas(titulo, a)
+      put("p_deadline", prazo?.toString())
+    }.decodeAs()
+
+  suspend fun concluir(tarefa: String): Conclusao = rpc("complete_task") { put("p_task", tarefa) }.decodeAs()
+  suspend fun cancelar(tarefa: String) { rpc("cancel_task") { put("p_task", tarefa) } }
+
+  suspend fun agendar(lista: String, titulo: String, a: Avaliacao, r: Repeticao) {
+    rpc("create_schedule") { put("p_list", lista); notas(titulo, a); regra(r) }
+  }
+  suspend fun editarAgenda(id: String, titulo: String, a: Avaliacao, r: Repeticao) {
+    rpc("update_schedule") { put("p_id", id); notas(titulo, a); regra(r) }
+  }
+  suspend fun pausarAgenda(id: String, pausar: Boolean) { rpc("set_schedule_paused") { put("p_id", id); put("p_paused", pausar) } }
+  suspend fun pularProxima(id: String) { rpc("skip_next") { put("p_id", id) } }
+  suspend fun excluirAgenda(id: String) { rpc("delete_schedule") { put("p_id", id) } }
+
+  suspend fun usarTitulo(slug: String?, alt: Boolean) { rpc("set_active_title") { put("p_slug", slug); put("p_alt", alt) } }
+  suspend fun salvarPerfil(nome: String, tz: String, de: String, ate: String) {
+    rpc("update_profile") { put("p_name", nome); put("p_tz", tz); put("p_quiet_start", de); put("p_quiet_end", ate) }
+  }
+
+  private fun tabela(nome: String): PostgrestQueryBuilder = sb.from(nome)
+  private suspend fun rpc(nome: String, corpo: JsonObjectBuilder.() -> Unit) = sb.postgrest.rpc(nome, json(corpo))
+  private fun json(corpo: JsonObjectBuilder.() -> Unit): JsonObject = buildJsonObject(corpo)
+
+  private fun JsonObjectBuilder.notas(titulo: String, a: Avaliacao) {
+    put("p_title", titulo)
+    put("p_type", a.tipo.slug)
+    put("p_effort", a.esforco)
+    put("p_duration", a.duracao)
+    put("p_unpleasant", a.desagrado)
+    put("p_engine", a.motor.slug)
+  }
+
+  private fun JsonObjectBuilder.regra(r: Repeticao) {
+    put("p_repeat", r.tipo)
+    if (r.tipo == "semanal") put("p_weekdays", buildJsonArray { r.dias.sorted().forEach { add(it) } })
+    else put("p_weekdays", null as String?)
+    put("p_month_day", if (r.tipo == "mensal") r.diaDoMes else null)
+    put("p_start_date", r.inicio)
+    put("p_until_date", r.ate)
+    put("p_start_time", r.hora)
+    put("p_end_kind", r.fim)
+    put("p_end_time", if (r.fim == "hora") r.horaFim else null)
+    put("p_end_hours", if (r.fim == "duracao") r.horas else null)
+  }
+}
+
+private val MENSAGENS = mapOf(
+  "nao_membro" to "Você não faz parte deste grupo.",
+  "nao_dono" to "Só quem criou pode fazer isso.",
+  "tarefa_indisponivel" to "Esta tarefa já foi concluída, cancelada ou venceu.",
+  "prazo_invalido" to "O prazo precisa ser de 1 hora a 30 dias.",
+  "notas_invalidas" to "Não foi possível avaliar a tarefa. Tente de novo.",
+  "titulo_invalido" to "Escreva um título de até 120 caracteres.",
+  "nome_invalido" to "Escreva um nome de até 60 caracteres.",
+  "perfil_invalido" to "Confira o nome e os horários.",
+  "convite_invalido" to "Convite inválido. Confira o e-mail ou peça um novo convite.",
+  "limite_convites" to "Você já enviou 20 convites nas últimas 24 horas.",
+  "cancelamento_expirado" to "Tarefa com prazo só pode ser cancelada nos primeiros 10 minutos.",
+  "titulo_bloqueado" to "Você ainda não desbloqueou este título.",
+  "agenda_invalida" to "Confira os dias e horários: a janela precisa ter pelo menos 1 hora.",
+  "nao_autenticado" to "Sua sessão expirou. Entre de novo.",
+  "invalid_credentials" to "E-mail ou senha incorretos.",
+  "Invalid login credentials" to "E-mail ou senha incorretos.",
+)
+
+fun semInternet(e: Throwable): Boolean =
+  generateSequence(e) { it.cause }.any { it is IOException || it::class.simpleName?.startsWith("HttpRequest") == true }
+
+/** Mensagem para a pessoa. Nunca mostra texto técnico. */
+fun mensagemDe(e: Throwable): String {
+  val texto = generateSequence(e) { it.cause }.joinToString(" ") { it.message.orEmpty() + " " + it.toString() }
+  return MENSAGENS.entries.firstOrNull { texto.contains(it.key) }?.value
+    ?: if (semInternet(e)) "Sem internet. Tente de novo quando a conexão voltar." else "Algo deu errado. Tente de novo."
+}
