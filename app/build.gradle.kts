@@ -43,6 +43,7 @@ android {
   }
   sourceSets { getByName("debug") { kotlin.directories += "src/previa/kotlin" } }
   testOptions { unitTests.isIncludeAndroidResources = true }
+  lint { disable += "PropertyEscape" } // só acusa o local.properties de cada máquina, que não vai ao Git
   packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 }
 
