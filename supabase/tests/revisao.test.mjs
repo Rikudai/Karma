@@ -130,3 +130,18 @@ test('12. conclusão no último instante do dia, ainda não gravada, não perde 
   await t.q("select private.tick('2026-12-03T03:01:00Z')");
   assert.deepEqual(await t.q('select user_id, positive from karma_balances where positive <> 120'), [{ user_id: beto, positive: 90 }]);
 });
+test('13. com todas as tabelas cheias, quem é de fora não vê nada; o par não vê extrato nem avisos do outro', async () => {
+  const cris = await t.newUser('cris@x.com');
+  await agendar(ana); await t.q("select private.process_schedules('2030-01-01T11:00:00Z')");
+  const id = await criar(); await t.q('select private.complete_task_at($1,$2,$3)', [ana, id, at(1)]);
+  await t.rpc(ana, 'register_device', 'tok');
+  const cheias = ['groups', 'group_members', 'group_invites', 'task_lists', 'tasks', 'task_members', 'task_schedules',
+    'completions', 'karma_events', 'notification_outbox', 'user_titles'];
+  for (const tb of cheias) {
+    assert.ok(await t.one(`select count(*) from ${tb}`) > 0, `${tb} vazia`);
+    assert.equal((await t.run(cris, `select 1 from ${tb}`)).length, 0, tb);
+  }
+  assert.equal((await t.run(beto, 'select 1 from karma_events')).length, 0);
+  assert.equal((await t.run(beto, 'select 1 from notification_outbox where user_id=$1', [ana])).length, 0);
+  assert.equal((await t.run(ana, 'select 1 from karma_events')).length, 1);
+});
