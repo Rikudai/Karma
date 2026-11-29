@@ -61,8 +61,9 @@ begin
         t.starts_at + (t.deadline_at - t.starts_at) * 0.5,
         t.starts_at + (t.deadline_at - t.starts_at) * 0.75,
         t.deadline_at - interval '30 minutes']) mark
-      where mark > t.starts_at + t.last_reminder * interval '30 minutes'
-        and mark <= t.starts_at + t.step * interval '30 minutes') into v_loud;
+      -- Um minuto de folga: "até 9:00" termina às 9:00:59 e os marcos caem logo após o aviso.
+      where mark > t.starts_at + t.last_reminder * interval '30 minutes' + interval '1 minute'
+        and mark <= t.starts_at + t.step * interval '30 minutes' + interval '1 minute') into v_loud;
     update public.tasks set last_reminder = t.step where id = t.id;
     for m in select user_id from public.group_members where group_id = t.group_id loop
       perform private.enqueue(m.user_id, 'prazo', t.id, jsonb_build_object('title', t.title, 'n', t.step,

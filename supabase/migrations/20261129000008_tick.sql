@@ -7,7 +7,8 @@ begin
   exception when others then r := r || jsonb_build_object('erro_vencidas', sqlerrm); end;
   begin r := r || jsonb_build_object('agenda', private.process_schedules(p_now));
   exception when others then r := r || jsonb_build_object('erro_agenda', sqlerrm); end;
-  begin r := r || jsonb_build_object('dias', private.process_days(p_now));
+  -- Um minuto de folga: conclusão das 23:59:59 ainda sendo gravada conta para o dia dela.
+  begin r := r || jsonb_build_object('dias', private.process_days(p_now - interval '1 minute'));
   exception when others then r := r || jsonb_build_object('erro_dias', sqlerrm); end;
   begin r := r || jsonb_build_object('avisos', private.process_reminders(p_now));
   exception when others then r := r || jsonb_build_object('erro_avisos', sqlerrm); end;

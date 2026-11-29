@@ -94,8 +94,12 @@ create function private.rpc_set_schedule_paused(p_id uuid, p_paused boolean) ret
 language plpgsql security definer set search_path = '' as $$
 begin
   perform private.take_schedule(p_id);
+  -- Se quem criou não está mais no grupo, quem reativa assume, para poder cancelar ocorrências.
   update public.task_schedules set paused = coalesce(p_paused, true),
-    active_from = case when paused and not p_paused then now() else active_from end where id = p_id;
+    active_from = case when paused and not p_paused then now() else active_from end,
+    created_by = case when paused and not p_paused
+      and (created_by is null or not private.member_of(created_by, group_id)) then private.uid() else created_by end
+  where id = p_id;
 end $$;
 
 -- Próximas datas que ainda vão nascer. Ignora as já tratadas e a que a pessoa mandou pular.
@@ -171,6 +175,7 @@ begin
       when w.deadline_at is null and exists (
         select 1 from public.tasks t where t.schedule_id = s.id and t.status = 'aberta') then 'pulada'
       -- Até 5 min de atraso é o ritmo normal do cron.
+      when w.deadline_at < w.starts_at + interval '1 hour' then 'pulada' -- horário de verão encolheu a janela
       when p_now > w.starts_at + interval '5 minutes' and w.deadline_at < p_now + interval '1 hour' then 'pulada'
       else 'criada'
     end;
@@ -188,9 +193,10 @@ create function private.process_schedules(p_now timestamptz) returns int
 language plpgsql security definer set search_path = '' as $$
 declare s public.task_schedules; n int := 0;
 begin
-  for s in select * from public.task_schedules
-    where not paused and start_date <= p_now::date + 1 and (until_date is null or until_date >= p_now::date - 2)
-    order by id for update skip locked
+  for s in select k.* from public.task_schedules k join public.groups g on g.id = k.group_id
+    where not k.paused and k.start_date <= (p_now at time zone 'utc')::date + 1
+      and (k.until_date is null or k.until_date >= (p_now at time zone 'utc')::date - 2)
+    order by k.id for key share of g skip locked for update of k skip locked
   loop
     begin
       n := n + private.run_schedule(s, p_now);

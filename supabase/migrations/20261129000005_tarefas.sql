@@ -135,6 +135,8 @@ declare
   v_titles text[];
   m record;
 begin
+  -- Grupo antes da tarefa, a mesma ordem de excluir o grupo.
+  perform 1 from public.groups g join public.tasks k on k.group_id = g.id where k.id = p_task for key share of g;
   select * into t from public.tasks where id = p_task for update;
   if not found or not private.member_of(p_user, t.group_id) then raise exception 'nao_membro'; end if;
   if t.status <> 'aberta' or coalesce(p_now >= t.deadline_at, false) then raise exception 'tarefa_indisponivel'; end if;

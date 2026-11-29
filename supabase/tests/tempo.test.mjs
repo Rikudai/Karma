@@ -58,11 +58,13 @@ test('concluir e vencer ao mesmo tempo: só um vale', async () => {
   for (let i = 0; i < 6; i++) {
     const id = await criar(at(60));
     const [a, b] = [await t.connect(), await t.connect()];
-    await Promise.allSettled([a.query('select private.complete_task_at($1,$2,$3)', [ana, id, at(59, 59)]),
+    const [c, v] = await Promise.allSettled([a.query('select private.complete_task_at($1,$2,$3)', [ana, id, at(59, 59)]),
       b.query('select private.process_expirations($1)', [at(60)])]);
+    assert.equal(v.status, 'fulfilled', v.reason?.message);
+    if (c.status === 'rejected') assert.match(c.reason.message, /tarefa_indisponivel/);
+    await vencer(at(60)); // o que estava travado na hora vence agora
     const kinds = (await t.q('select distinct kind from karma_events where task_id=$1', [id])).map((x) => x.kind);
-    if (!kinds.length) continue;
-    assert.equal(kinds.length, 1, kinds.join());
+    assert.deepEqual(kinds, [c.status === 'fulfilled' ? 'conclusao' : 'perda']);
   }
 });
 test('teto de 1500 no negativo', async () => {

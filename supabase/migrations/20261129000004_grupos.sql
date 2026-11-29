@@ -14,6 +14,10 @@ create function private.accept_pending(p_user uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare i record;
 begin
+  -- Ordem de travas em todo o banco: grupo antes dos filhos.
+  perform 1 from public.groups g where exists (select 1 from public.group_invites x
+    where x.group_id = g.id and x.email = private.confirmed_email(p_user) and x.status = 'pendente')
+    order by g.id for key share;
   for i in update public.group_invites set status = 'aceito'
     where email = private.confirmed_email(p_user) and status = 'pendente' and expires_at > now()
     returning group_id
@@ -65,9 +69,12 @@ language plpgsql security definer set search_path = '' as $$
 declare g record; v_next uuid;
 begin
   update public.task_schedules set paused = true where created_by = old.id;
-  for g in select id from public.groups where owner_id = old.id loop
-    select user_id into v_next from public.group_members
-      where group_id = g.id and user_id <> old.id order by joined_at, user_id limit 1;
+  delete from public.group_invites where email = old.email;
+  for g in select id from public.groups where owner_id = old.id order by id for update loop
+    -- Pula quem também está apagando a conta neste instante.
+    select gm.user_id into v_next from public.group_members gm join public.profiles p on p.id = gm.user_id
+      where gm.group_id = g.id and gm.user_id <> old.id order by gm.joined_at, gm.user_id
+      limit 1 for key share of p skip locked;
     if v_next is null then delete from public.groups where id = g.id;
     else update public.groups set owner_id = v_next where id = g.id;
     end if;
@@ -130,17 +137,19 @@ begin
   if v_email is null or char_length(v_email) > 254 or v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
     raise exception 'convite_invalido';
   end if;
-  perform 1 from public.profiles where id = v_user for update; -- serializa a contagem do limite
-  if (select count(*) from public.group_invites
-      where invited_by = v_user and created_at > now() - interval '1 day') >= 20 then
+  perform 1 from public.profiles where id = v_user for no key update; -- serializa a contagem do limite
+  if (select count(*) from private.invite_quota
+      where user_id = v_user and created_at > now() - interval '1 day') >= 20 then
     raise exception 'limite_convites';
   end if;
-  select id into v_guest from auth.users where lower(email) = v_email and email_confirmed_at is not null limit 1;
+  select u.id into v_guest from auth.users u join public.profiles p on p.id = u.id
+    where lower(u.email) = v_email and u.email_confirmed_at is not null limit 1;
   if exists (select 1 from public.group_members where group_id = p_group and user_id = v_guest) then
     raise exception 'convite_invalido';
   end if;
   update public.group_invites set status = 'expirado'
     where group_id = p_group and email = v_email and status = 'pendente';
+  insert into private.invite_quota (user_id) values (v_user);
   insert into public.group_invites (group_id, email, invited_by) values (p_group, v_email, v_user) returning id into v_id;
   if v_guest is not null then
     perform private.enqueue(v_guest, 'convite', null, jsonb_build_object('invite_id', v_id,
@@ -155,6 +164,8 @@ create function private.take_invite(p_invite uuid, p_status text) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare v_group uuid;
 begin
+  perform 1 from public.groups g join public.group_invites i on i.group_id = g.id
+    where i.id = p_invite for key share of g;
   update public.group_invites set status = p_status
     where id = p_invite and status = 'pendente' and expires_at > now()
       and email = private.confirmed_email(private.uid())
@@ -192,6 +203,7 @@ create function private.rpc_leave_group(p_group uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare v_user uuid := private.uid();
 begin
+  perform 1 from public.groups where id = p_group for no key update;
   perform private.require_member(p_group);
   if exists (select 1 from public.groups where id = p_group and owner_id = v_user) then raise exception 'nao_dono'; end if;
   perform private.pause_schedules(p_group, v_user);
@@ -201,6 +213,7 @@ end $$;
 create function private.rpc_remove_member(p_group uuid, p_user uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
+  perform 1 from public.groups where id = p_group for no key update;
   perform private.require_owner(p_group);
   if p_user = private.uid() then raise exception 'nao_dono'; end if;
   perform private.pause_schedules(p_group, p_user);
@@ -271,6 +284,9 @@ begin
   for f in select p.oid::regprocedure as sig, n.nspname, p.proname from pg_catalog.pg_proc p
     join pg_catalog.pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and p.prokind = 'f'
+      -- Só as nossas: o Supabase pode ter gatilhos próprios em public.
+      and p.proowner = current_user::regrole
+      and (n.nspname = 'private' or p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype))
       and not exists (select 1 from pg_catalog.pg_depend d where d.objid = p.oid and d.deptype = 'e')
   loop
     execute format('revoke execute on function %s from public, anon, authenticated', f.sig);

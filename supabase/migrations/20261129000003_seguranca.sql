@@ -2,7 +2,9 @@
 -- Convenção: public.x (invoker) chama private.rpc_x (definer, usa auth.uid()).
 
 revoke all on all tables in schema public from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
 alter default privileges in schema public revoke all on tables from anon, authenticated;
+alter default privileges in schema public revoke all on sequences from anon, authenticated;
 alter default privileges in schema public revoke execute on functions from public, anon, authenticated;
 alter default privileges revoke execute on functions from public;
 grant usage on schema private to authenticated;
@@ -51,7 +53,9 @@ create policy ler on public.karma_events for select to authenticated using (user
 create policy ler on public.notification_outbox for select to authenticated using (user_id = (select auth.uid()));
 create policy ler on public.groups for select to authenticated using ((select private.is_member(id)));
 create policy ler on public.group_members for select to authenticated using ((select private.is_member(group_id)));
-create policy ler on public.group_invites for select to authenticated using ((select private.is_member(group_id)));
+-- Só o dono vê e-mails de convidados. Quem foi convidado usa my_invites().
+create policy ler on public.group_invites for select to authenticated using (exists (
+  select 1 from public.groups g where g.id = group_id and g.owner_id = (select auth.uid())));
 create policy ler on public.task_lists for select to authenticated using ((select private.is_member(group_id)));
 create policy ler on public.task_schedules for select to authenticated using ((select private.is_member(group_id)));
 create policy ler on public.tasks for select to authenticated using ((select private.is_member(group_id)));

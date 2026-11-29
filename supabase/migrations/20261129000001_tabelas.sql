@@ -74,6 +74,14 @@ create unique index group_invites_pending_idx on public.group_invites (group_id,
 create index group_invites_email_idx on public.group_invites (email) where status = 'pendente';
 create index group_invites_by_idx on public.group_invites (invited_by, created_at);
 
+-- Conta convites por pessoa. Não depende do grupo: apagar o grupo não zera o limite.
+create table private.invite_quota (
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create index invite_quota_user_idx on private.invite_quota (user_id, created_at);
+alter table private.invite_quota enable row level security;
+
 create table public.task_lists (
   id uuid primary key default gen_random_uuid(),
   group_id uuid not null references public.groups (id) on delete cascade,
