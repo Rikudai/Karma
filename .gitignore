@@ -33,3 +33,10 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Karma
+supabase/tests/node_modules/
+supabase/tests/.pg/
+supabase/.temp/
+.superpowers/
+__pycache__/
