@@ -62,9 +62,15 @@ A pessoa pode corrigir o tipo e a duração antes de salvar, mas não os pontos 
 - Prazo opcional [U], de 1 h [P] a 30 dias [C].
 - Valor atual = teto(pontos · tempo restante / tempo total), caindo em linha reta até zero [U].
 - No vencimento sem conclusão, a tarefa fica **perdida** e ninguém mais pode concluí-la [U].
-- Cada pessoa que estava no grupo quando a tarefa foi criada, e ainda está, recebe os pontos
-  originais completos como karma negativo, inclusive quem a criou [U, com recorte P].
-- Tarefa sem prazo não perde valor nem gera prejuízo.
+- O prejuízo é sempre o valor original completo, tanto ao zerar quanto ao marcar como perdida [U].
+- **Com responsável, só essa pessoa** recebe o karma negativo [U]. Vale quem é responsável na hora da perda.
+- **Sem responsável, o grupo todo** recebe [U]: cada pessoa que estava no grupo quando a tarefa foi
+  criada e ainda está, inclusive quem a criou [recorte P].
+- Qualquer pessoa do grupo pode marcar uma tarefa aberta como **perdida** [U], com confirmação [C].
+- Tarefa sem prazo não perde valor. Só gera prejuízo se for marcada como perdida [C].
+- Qualquer pessoa do grupo escolhe, troca ou tira o responsável, na criação, na agenda ou na lista [U].
+  A foto aparece ao lado da tarefa [U]. Outra pessoa ainda pode concluir, e ganha os pontos [C].
+- Quem sai do grupo deixa de ser responsável, e a tarefa volta a ser de todos [C].
 
 ### 3.3 Conclusão
 - A primeira pessoa a concluir fica com a tarefa. A operação é atômica [P].
@@ -138,7 +144,7 @@ Exemplo: toda terça de manhã nasce "Tirar o lixo", que vale até as 23:59 daqu
   segue 1 h e o máximo 30 dias. "23:59" vale até 23:59:59 [C].
 - No início, o servidor cria uma tarefa comum: entra na lista, avisa todos, inclusive quem agendou [C],
   e segue as seções 3.2 a 3.5. Os pontos caem a partir do início, não da criação do agendamento.
-- Quem perde com a ocorrência é quem estava no grupo quando ela nasceu.
+- Cada ocorrência leva o responsável do agendamento. Sem responsável, perde quem estava no grupo quando ela nasceu.
 - Cada ocorrência nasce uma única vez, por chave única (agendamento, data). Se o servidor atrasar, ela
   nasce ao voltar, com queda contada desse momento. Se o término já passou ou falta menos de 1 h, ela é
   pulada, sem prejuízo [C].
@@ -229,7 +235,13 @@ Migrações versionadas em `supabase/`.
 pontos. No plano grátis o Supabase pausa após 1 semana sem uso e há 2 projetos ativos por conta.
 
 ## 8. Telas e visual
-Paleta B, Balança [U]: base neutra, e só o karma tem cor.
+Paleta B, Balança [U]: base neutra. Desde a 0.2 a cor vem do karma **e do tipo da tarefa** [U]: cada tipo tem
+ícone (Material Symbols Rounded) e cor próprios, escolhidos entre o verde-água e o vermelho da escala de karma
+(`ui/Tema.kt`, `ui/Visual.kt`). Títulos e números usam Bricolage Grotesque [C]. Licenças em `docs/licencas`.
+
+**Interface 0.2 [U]:** o app abre dentro do grupo padrão, que a pessoa marca com a estrela na lista do topo; as
+realizadas ficam dentro do Perfil; a IA é oferecida ao abrir enquanto não estiver ligada; a lista tem botões
+pequenos de Concluir e Perdida e a foto do responsável. A foto é um JPEG de até 30 KB em `member_photos` [C].
 
 | Token | Escuro | Claro |
 |---|---|---|

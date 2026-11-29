@@ -15,6 +15,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,7 +36,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object TelaInicio : NavKey
 @Serializable data object TelaAjustes : NavKey
-@Serializable data class TelaGrupo(val id: String) : NavKey
+@Serializable data object TelaRealizadas : NavKey
 @Serializable data class TelaTarefa(val grupo: String, val agenda: String? = null) : NavKey
 
 @Composable
@@ -51,7 +52,7 @@ fun App(vm: AppVM = viewModel()) {
       when (e.sessao) {
         Sessao.ABRINDO -> Carregando()
         Sessao.FORA -> Entrar(e.ocupado) { email, senha -> teclado?.hide(); vm.entrar(email, senha) }
-        Sessao.DENTRO -> Dentro(e, vm)
+        Sessao.DENTRO -> CompositionLocalProvider(LocalFotos provides e.fotos) { Dentro(e, vm) }
       }
       SnackbarHost(barra, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding())
     }
@@ -81,17 +82,11 @@ private fun Dentro(e: Estado, vm: AppVM) {
     onBack = { voltar() },
     entryProvider = entryProvider {
       entry<TelaInicio> {
-        Inicio(e, p, vm, abrirGrupo = { abrir(TelaGrupo(it)) }, abrirAjustes = { abrir(TelaAjustes) })
+        Principal(e, p, vm, novaTarefa = { abrir(TelaTarefa(it)) }, editarAgenda = { g, a -> abrir(TelaTarefa(g, a)) },
+          abrirRealizadas = { abrir(TelaRealizadas) }, abrirAjustes = { abrir(TelaAjustes) })
       }
       entry<TelaAjustes> { Ajustes(e, p, vm, voltar) }
-      entry<TelaGrupo> { k ->
-        // O grupo pode sumir (exclusão ou remoção) com a tela aberta.
-        val g = p.grupos.firstOrNull { it.id == k.id }
-        if (g == null) LaunchedEffect(k) { pilha.remove(k) }
-        else GrupoAberto(e, p, g, vm, voltar,
-          novaTarefa = { abrir(TelaTarefa(k.id)) },
-          editarAgenda = { abrir(TelaTarefa(k.id, it)) })
-      }
+      entry<TelaRealizadas> { TelaDeRealizadas(e, p, vm, voltar) }
       entry<TelaTarefa> { k ->
         val g = p.grupos.firstOrNull { it.id == k.grupo }
         val agenda = k.agenda?.let { id -> p.agendas.firstOrNull { it.id == id } }

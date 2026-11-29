@@ -1,10 +1,13 @@
 package com.rikudai.karma.ui
 
 import android.app.Application
+import android.net.Uri
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rikudai.karma.dados.Conclusao
 import com.rikudai.karma.dados.Evento
+import com.rikudai.karma.dados.Fotos
 import com.rikudai.karma.dados.Painel
 import com.rikudai.karma.dados.Proxima
 import com.rikudai.karma.dados.Realizada
@@ -19,6 +22,8 @@ import com.rikudai.karma.ia.EstadoModelo
 import com.rikudai.karma.ia.EstadoNano
 import io.github.jan.supabase.auth.status.SessionStatus
 import java.time.Instant
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -43,9 +48,22 @@ data class Estado(
   val proximas: Map<String, List<Proxima>> = emptyMap(),
   val modelo: EstadoModelo = EstadoModelo.Ausente,
   val nano: EstadoNano = EstadoNano.INCOMPATIVEL,
-)
+  /** O aparelho já respondeu quais IAs oferece. */
+  val iaLida: Boolean = false,
+  val convidarIa: Boolean = false,
+  val grupoPadrao: String? = null,
+  val fotos: Map<String, ImageBitmap> = emptyMap(),
+) {
+  /** Só convida quando há algo que a pessoa pode ligar agora e nenhuma IA está pronta ou a caminho. */
+  val pedirIa: Boolean get() = iaLida && convidarIa && nano != EstadoNano.PRONTO && nano != EstadoNano.BAIXANDO &&
+    modelo != EstadoModelo.Pronto && modelo !is EstadoModelo.Baixando && modelo != EstadoModelo.Conferindo &&
+    (nano == EstadoNano.BAIXAVEL || modelo == EstadoModelo.Ausente || modelo == EstadoModelo.Falhou)
 
-class AppVM(app: Application) : AndroidViewModel(app) {
+  /** Grupo que abre: o padrão escolhido ou, sem escolha, o mais antigo. */
+  fun grupoInicial(): String? = painel?.let { p -> (p.grupos.firstOrNull { it.id == grupoPadrao } ?: p.grupos.firstOrNull())?.id }
+}
+
+class AppVM(app: Application) : AndroidViewModel(app), Acoes {
   private val g = app.grafo
   private val _estado = MutableStateFlow(Estado())
   val estado = _estado.asStateFlow()
@@ -72,15 +90,35 @@ class AppVM(app: Application) : AndroidViewModel(app) {
       _estado.update { it.copy(sessao = Sessao.DENTRO) }
       return
     }
-    _estado.update { Estado(sessao = Sessao.DENTRO, painel = g.cache.ler(eu)) }
+    _estado.value = dentro(eu, g.cache.ler(eu))
+    prepararEntrada()
     atualizar()
+  }
+
+  private fun dentro(eu: String?, p: Painel?) = Estado(sessao = Sessao.DENTRO, painel = p,
+    grupoPadrao = eu?.let(g.preferencias::grupoPadrao), convidarIa = g.preferencias.convidarIa)
+
+  /** Ao abrir: descobre as IAs do aparelho, para poder convidar a ligá-las, e mostra as fotos já guardadas. */
+  private fun prepararEntrada() {
+    viewModelScope.launch {
+      lerIa()
+      _estado.update { it.copy(iaLida = true) }
+    }
+    viewModelScope.launch { lerFotos() }
+  }
+
+  private suspend fun lerFotos() {
+    val p = _estado.value.painel ?: return
+    val f = g.fotos.ler(p.fotos) { g.repo.eu == p.eu }
+    _estado.update { if (it.painel?.eu == p.eu) it.copy(fotos = f) else it }
   }
 
   private suspend fun abrirDoCache() {
     if (_estado.value.sessao == Sessao.DENTRO) return
     val p = g.cache.ultima()?.let { g.cache.ler(it) }
-    _estado.value = Estado(sessao = Sessao.DENTRO, painel = p, semInternet = true,
+    _estado.value = dentro(p?.eu, p).copy(semInternet = true,
       erro = if (p == null) "Sem internet para renovar a sua sessão." else null)
+    prepararEntrada()
   }
 
   private suspend fun fechar() {
@@ -107,8 +145,10 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     try {
       val p = g.repo.painel(eu)
       if (g.repo.eu != eu) return
+      val fotosMudaram = _estado.value.let { it.painel?.fotos != p.fotos || it.fotos.keys != p.fotos.map { f -> f.pessoa }.toSet() }
       _estado.update { it.copy(painel = p, erro = null, semInternet = false) }
       g.cache.gravar(p) { g.repo.eu == eu }
+      if (fotosMudaram) viewModelScope.launch { lerFotos() }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Throwable) {
@@ -126,21 +166,30 @@ class AppVM(app: Application) : AndroidViewModel(app) {
   }
 
   fun entrar(email: String, senha: String) = agir { g.repo.entrar(email, senha) }
-  fun sair() = agir { g.repo.sair() }
+  override fun sair() = agir { g.repo.sair() }
 
-  fun criarGrupo(nome: String, depois: () -> Unit = {}) = agir(depois) { g.repo.criarGrupo(nome) }
-  fun criarLista(grupo: String, nome: String) = agir { g.repo.criarLista(grupo, nome) }
-  fun convidar(grupo: String, email: String, depois: () -> Unit = {}) = agir(depois) {
+  override fun criarGrupo(nome: String, depois: (String) -> Unit) {
+    var id = ""
+    agir({ depois(id) }) { id = g.repo.criarGrupo(nome) }
+  }
+  override fun definirGrupoPadrao(id: String) {
+    val eu = _estado.value.painel?.eu ?: return
+    g.preferencias.definirGrupoPadrao(eu, id)
+    _estado.update { it.copy(grupoPadrao = id) }
+    _estado.value.painel?.grupos?.firstOrNull { it.id == id }?.let { _recados.trySend("O Karma vai abrir em ${it.name}.") }
+  }
+  override fun criarLista(grupo: String, nome: String) = agir { g.repo.criarLista(grupo, nome) }
+  override fun convidar(grupo: String, email: String, depois: () -> Unit) = agir(depois) {
     g.repo.convidar(grupo, email)
     _recados.send("Convite criado. A pessoa aceita ao abrir o Karma com esse e-mail.")
   }
-  fun aceitar(id: String) = agir { g.repo.aceitar(id) }
-  fun recusar(id: String) = agir { g.repo.recusar(id) }
-  fun sairDoGrupo(id: String, depois: () -> Unit) = agir(depois) { g.repo.sairDoGrupo(id) }
-  fun excluirGrupo(id: String, depois: () -> Unit) = agir(depois) { g.repo.excluirGrupo(id) }
-  fun remover(grupo: String, pessoa: String) = agir { g.repo.remover(grupo, pessoa) }
+  override fun aceitar(id: String) = agir { g.repo.aceitar(id) }
+  override fun recusar(id: String) = agir { g.repo.recusar(id) }
+  override fun sairDoGrupo(id: String) = agir { g.repo.sairDoGrupo(id) }
+  override fun excluirGrupo(id: String) = agir { g.repo.excluirGrupo(id) }
+  override fun remover(grupo: String, pessoa: String) = agir { g.repo.remover(grupo, pessoa) }
 
-  fun concluir(t: Tarefa) = agir {
+  override fun concluir(t: Tarefa) = agir {
     val antes = _estado.value.painel?.let { it.saldo(it.eu).categoria }
     val c = g.repo.concluir(t.id)
     g.avisos.tirarDaBarra(t.id)
@@ -148,28 +197,49 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     _recados.send(recadoDe(c, antes?.slug))
   }
 
-  fun cancelar(t: Tarefa) = agir { g.repo.cancelar(t.id); g.avisos.tirarDaBarra(t.id) }
+  override fun cancelar(t: Tarefa) = agir { g.repo.cancelar(t.id); g.avisos.tirarDaBarra(t.id) }
 
-  fun criarTarefa(lista: String, titulo: String, a: Avaliacao, prazo: Instant?, depois: () -> Unit) =
-    agir(depois) { g.repo.criarTarefa(lista, titulo, a, prazo) }
+  override fun perder(t: Tarefa) = agir {
+    val aviso = _estado.value.painel?.let { prejuizo(t, it) }
+    g.repo.perder(t.id)
+    g.avisos.tirarDaBarra(t.id)
+    _estado.update { e -> e.copy(painel = e.painel?.let { p -> p.copy(tarefas = p.tarefas.filter { it.id != t.id }) }, extrato = null) }
+    _recados.send(if (aviso == null) "Tarefa perdida." else "Tarefa perdida: $aviso.")
+  }
 
-  fun agendar(lista: String, titulo: String, a: Avaliacao, r: Repeticao, depois: () -> Unit) =
-    agir(depois) { g.repo.agendar(lista, titulo, a, r) }
+  override fun atribuir(t: Tarefa, pessoa: String?) = agir {
+    g.repo.atribuir(t.id, pessoa)
+    _estado.update { e ->
+      e.copy(painel = e.painel?.let { p -> p.copy(tarefas = p.tarefas.map { if (it.id == t.id) it.copy(responsavel = pessoa) else it }) })
+    }
+  }
 
-  fun editarAgenda(id: String, titulo: String, a: Avaliacao, r: Repeticao, depois: () -> Unit) =
-    agir(depois) { g.repo.editarAgenda(id, titulo, a, r) }
+  override fun criarTarefa(lista: String, titulo: String, a: Avaliacao, prazo: Instant?, responsavel: String?, depois: () -> Unit) =
+    agir(depois) { g.repo.criarTarefa(lista, titulo, a, prazo, responsavel) }
 
-  fun pausar(id: String, pausar: Boolean, grupo: String) = agir { g.repo.pausarAgenda(id, pausar); lerProximas(grupo) }
-  fun pular(id: String, grupo: String) = agir { g.repo.pularProxima(id); lerProximas(grupo) }
-  fun excluirAgenda(id: String, grupo: String) = agir { g.repo.excluirAgenda(id); lerProximas(grupo) }
+  override fun agendar(lista: String, titulo: String, a: Avaliacao, r: Repeticao, responsavel: String?, depois: () -> Unit) =
+    agir(depois) { g.repo.agendar(lista, titulo, a, r, responsavel) }
 
-  fun usarTitulo(slug: String?, alt: Boolean) = agir { g.repo.usarTitulo(slug, alt) }
-  fun salvarPerfil(nome: String, tz: String, de: String, ate: String) = agir {
+  override fun editarAgenda(id: String, titulo: String, a: Avaliacao, r: Repeticao, responsavel: String?, depois: () -> Unit) =
+    agir(depois) { g.repo.editarAgenda(id, titulo, a, r, responsavel) }
+
+  override fun pausar(id: String, pausar: Boolean, grupo: String) = agir { g.repo.pausarAgenda(id, pausar); lerProximas(grupo) }
+  override fun pular(id: String, grupo: String) = agir { g.repo.pularProxima(id); lerProximas(grupo) }
+  override fun excluirAgenda(id: String, grupo: String) = agir { g.repo.excluirAgenda(id); lerProximas(grupo) }
+
+  override fun usarTitulo(slug: String?, alt: Boolean) = agir { g.repo.usarTitulo(slug, alt) }
+  override fun salvarPerfil(nome: String, tz: String, de: String, ate: String) = agir {
     g.repo.salvarPerfil(nome, tz, de, ate)
     _recados.send("Perfil salvo.")
   }
 
-  fun carregarRealizadas() = viewModelScope.launch {
+  override fun trocarFoto(uri: Uri) = agir {
+    val jpeg = Fotos.preparar(getApplication<Application>().contentResolver, uri)
+    if (jpeg == null) _recados.send("Não foi possível usar essa foto. Tente outra.") else g.repo.salvarFoto(jpeg)
+  }
+  override fun tirarFoto() = agir { g.repo.salvarFoto(null) }
+
+  override fun carregarRealizadas() = lancar {
     val eu = g.repo.eu
     _estado.update { it.copy(erroRealizadas = null) }
     try {
@@ -181,31 +251,38 @@ class AppVM(app: Application) : AndroidViewModel(app) {
       _estado.update { it.copy(erroRealizadas = mensagemDe(e)) }
     }
   }
-  fun carregarExtrato() = ler {
+  override fun carregarExtrato() = ler {
     val eu = g.repo.eu
     val r = g.repo.extrato()
     if (g.repo.eu == eu) _estado.update { it.copy(extrato = r) }
   }
-  fun carregarProximas(grupo: String) = ler { lerProximas(grupo) }
+  override fun carregarProximas(grupo: String) = ler { lerProximas(grupo) }
   private suspend fun lerProximas(grupo: String) {
     val eu = g.repo.eu
     val r = g.repo.proximas(grupo)
     if (g.repo.eu == eu) _estado.update { it.copy(proximas = it.proximas + (grupo to r)) }
   }
 
-  suspend fun avaliar(titulo: String) = g.avaliador.avaliar(titulo)
-  fun prepararIa() = g.gemma.preparar()
-  fun soltarIa() = g.gemma.soltar()
+  override suspend fun avaliar(titulo: String) = g.avaliador.avaliar(titulo)
+  override fun prepararIa() = g.gemma.preparar()
+  override fun soltarIa() = g.gemma.soltar()
 
-  suspend fun acompanharModelo() {
+  private suspend fun lerIa() {
+    lerModelo()
+    val n = g.nano.estado()
+    _estado.update { it.copy(nano = n) }
+  }
+  override fun adiarIa(nuncaMais: Boolean) {
+    if (nuncaMais) g.preferencias.convidarIa = false
+    _estado.update { it.copy(convidarIa = false) }
+  }
+  override suspend fun acompanharModelo() {
     while (true) {
-      lerModelo()
-      val n = g.nano.estado()
-      _estado.update { it.copy(nano = n) }
+      lerIa()
       delay(if (_estado.value.modelo is EstadoModelo.Baixando) 1_000 else 4_000)
     }
   }
-  fun baixarModelo(soWifi: Boolean) = viewModelScope.launch(Dispatchers.IO) {
+  override fun baixarModelo(soWifi: Boolean) = lancar(Dispatchers.IO) {
     try {
       g.modelo.baixar(soWifi)
     } catch (e: CancellationException) {
@@ -215,18 +292,26 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     }
     lerModelo()
   }
-  fun apagarModelo() = viewModelScope.launch(Dispatchers.IO) {
+  override fun apagarModelo() = lancar(Dispatchers.IO) {
     g.gemma.fecharAgora() // o arquivo não pode sumir com o motor nativo lendo
     g.modelo.apagar()
     lerModelo()
   }
-  fun baixarNano() = viewModelScope.launch { if (!g.nano.baixar()) _recados.send("O Android não conseguiu ativar o Gemini Nano agora.") }
+  override fun baixarNano() = lancar {
+    _estado.update { it.copy(nano = EstadoNano.BAIXANDO) }
+    if (!g.nano.baixar()) _recados.send("O Android não conseguiu ativar o Gemini Nano agora.")
+    lerIa()
+  }
   private suspend fun lerModelo() {
     val m = g.modelo.estado { _estado.update { it.copy(modelo = EstadoModelo.Conferindo) } }
     _estado.update { it.copy(modelo = m) }
   }
 
-  private fun ler(bloco: suspend () -> Unit) = viewModelScope.launch {
+  private fun lancar(onde: CoroutineContext = EmptyCoroutineContext, bloco: suspend () -> Unit) {
+    viewModelScope.launch(onde) { bloco() }
+  }
+
+  private fun ler(bloco: suspend () -> Unit) = lancar {
     try { bloco() } catch (e: CancellationException) { throw e } catch (e: Throwable) { _recados.send(mensagemDe(e)) }
   }
 

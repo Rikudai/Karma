@@ -34,7 +34,7 @@ class Cache(private val pasta: File) {
   }
 
   suspend fun limpar(): Unit = trava.withLock {
-    withContext(Dispatchers.IO) { pasta.listFiles { f -> f.name.startsWith("painel-") }?.forEach { it.delete() } }
+    withContext(Dispatchers.IO) { pasta.listFiles { f -> f.name.startsWith("painel-") || f.name.startsWith(Fotos.PREFIXO) }?.forEach { it.delete() } }
   }
 
   private fun arquivo(eu: String) = File(pasta, "painel-$eu.json")

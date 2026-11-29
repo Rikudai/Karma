@@ -6,7 +6,9 @@ import androidx.work.Configuration
 import com.rikudai.karma.avisos.Avisos
 import com.rikudai.karma.avisos.AvisosWorker
 import com.rikudai.karma.dados.Cache
+import com.rikudai.karma.dados.Fotos
 import com.rikudai.karma.dados.KarmaRepo
+import com.rikudai.karma.dados.Preferencias
 import com.rikudai.karma.ia.AvaliadorEmOrdem
 import com.rikudai.karma.ia.Gemma
 import com.rikudai.karma.ia.ModeloLocal
@@ -36,6 +38,8 @@ class Grafo(context: Context) {
   }
   val repo = KarmaRepo(supabase)
   val cache = Cache(context.filesDir)
+  val fotos = Fotos(context.filesDir, repo::fotos)
+  val preferencias = Preferencias(context)
   val modelo = ModeloLocal(context)
   val gemma = Gemma(context, modelo)
   val nano = Nano()

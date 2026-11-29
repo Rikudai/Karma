@@ -67,8 +67,9 @@ class KarmaRepo(private val sb: SupabaseClient) {
     val ganhos = async { tabela("user_titles").select(Columns.raw("user_id,slug")).decodeList<TituloGanho>() }
     val convites = async { sb.postgrest.rpc("my_invites").decodeList<Convite>() }
     val enviados = async { tabela("group_invites").select(Columns.raw("id,group_id,email,status")) { filter { eq("status", "pendente") } }.decodeList<ConviteEnviado>() }
+    val fotos = async { tabela("member_photos").select(Columns.raw("user_id,updated_at")).decodeList<VersaoFoto>() }
     Painel(eu, grupos.await(), membros.await(), perfis.await(), saldos.await(), listas.await(), tarefas.await(),
-      agendas.await(), titulos.await(), ganhos.await(), convites.await(), enviados.await())
+      agendas.await(), titulos.await(), ganhos.await(), convites.await(), enviados.await(), fotos.await())
   }
 
   suspend fun realizadas(): List<Realizada> =
@@ -106,21 +107,29 @@ class KarmaRepo(private val sb: SupabaseClient) {
   suspend fun remover(grupo: String, pessoa: String) { rpc("remove_member") { put("p_group", grupo); put("p_user", pessoa) } }
   suspend fun excluirGrupo(grupo: String) { rpc("delete_group") { put("p_group", grupo) } }
 
-  suspend fun criarTarefa(lista: String, titulo: String, a: Avaliacao, prazo: Instant?): String =
+  suspend fun criarTarefa(lista: String, titulo: String, a: Avaliacao, prazo: Instant?, responsavel: String? = null): String =
     rpc("create_task") {
       put("p_list", lista)
       notas(titulo, a)
       put("p_deadline", prazo?.toString())
+      put("p_assignee", responsavel)
     }.decodeAs()
 
   suspend fun concluir(tarefa: String): Conclusao = rpc("complete_task") { put("p_task", tarefa) }.decodeAs()
   suspend fun cancelar(tarefa: String) { rpc("cancel_task") { put("p_task", tarefa) } }
 
-  suspend fun agendar(lista: String, titulo: String, a: Avaliacao, r: Repeticao) {
-    rpc("create_schedule") { put("p_list", lista); notas(titulo, a); regra(r) }
+  suspend fun perder(tarefa: String) { rpc("lose_task") { put("p_task", tarefa) } }
+  suspend fun atribuir(tarefa: String, pessoa: String?) { rpc("assign_task") { put("p_task", tarefa); put("p_assignee", pessoa) } }
+
+  suspend fun fotos(pessoas: List<String>): List<Foto> =
+    tabela("member_photos").select(Columns.raw("user_id,jpeg,updated_at")) { filter { isIn("user_id", pessoas) } }.decodeList()
+  suspend fun salvarFoto(jpeg: String?) { rpc("set_photo") { put("p_jpeg", jpeg) } }
+
+  suspend fun agendar(lista: String, titulo: String, a: Avaliacao, r: Repeticao, responsavel: String? = null) {
+    rpc("create_schedule") { put("p_list", lista); notas(titulo, a); regra(r); put("p_assignee", responsavel) }
   }
-  suspend fun editarAgenda(id: String, titulo: String, a: Avaliacao, r: Repeticao) {
-    rpc("update_schedule") { put("p_id", id); notas(titulo, a); regra(r) }
+  suspend fun editarAgenda(id: String, titulo: String, a: Avaliacao, r: Repeticao, responsavel: String? = null) {
+    rpc("update_schedule") { put("p_id", id); notas(titulo, a); regra(r); put("p_assignee", responsavel) }
   }
   suspend fun pausarAgenda(id: String, pausar: Boolean) { rpc("set_schedule_paused") { put("p_id", id); put("p_paused", pausar) } }
   suspend fun pularProxima(id: String) { rpc("skip_next") { put("p_id", id) } }
@@ -172,6 +181,8 @@ private val MENSAGENS = mapOf(
   "cancelamento_expirado" to "Tarefa com prazo só pode ser cancelada nos primeiros 10 minutos.",
   "titulo_bloqueado" to "Você ainda não desbloqueou este título.",
   "agenda_invalida" to "Confira os dias e horários: a janela precisa ter pelo menos 1 hora.",
+  "responsavel_invalido" to "Essa pessoa não está mais no grupo.",
+  "foto_invalida" to "Não foi possível usar essa foto. Tente outra.",
   "nao_autenticado" to "Sua sessão expirou. Entre de novo.",
   "invalid_credentials" to "E-mail ou senha incorretos.",
   "Invalid login credentials" to "E-mail ou senha incorretos.",

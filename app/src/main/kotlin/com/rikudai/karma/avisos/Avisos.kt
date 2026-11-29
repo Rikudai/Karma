@@ -43,11 +43,19 @@ fun textoDe(a: Aviso, agora: Instant): TextoAviso? {
   fun s(k: String) = (a.payload[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
   fun prazo() = s("deadline_at").takeIf { it.isNotEmpty() }?.let { runCatching { instante(it) }.getOrNull() }
   return when (a.kind) {
-    "tarefa_nova" -> TextoAviso("Nova tarefa: ${s("title")}",
+    "tarefa_nova" -> TextoAviso((if (s("yours") == "true") "Nova tarefa para você: " else "Nova tarefa: ") + s("title"),
       "${s("points")} pontos em ${s("group")}" + (prazo()?.let { ", " + tempoRestante(it, agora) } ?: ""))
     "prazo" -> TextoAviso(s("title"), "Vale ${s("value")} pontos" + (prazo()?.let { ", " + tempoRestante(it, agora) } ?: ""))
     "tarefa_concluida" -> TextoAviso("${s("by")} concluiu: ${s("title")}", "Ganhou ${s("awarded")} pontos")
-    "tarefa_perdida" -> TextoAviso("Prazo perdido: ${s("title")}", "Todos do grupo receberam ${s("points")} de karma negativo")
+    "tarefa_atribuida" -> TextoAviso("${s("by")} deixou com você: ${s("title")}",
+      "Vale ${s("points")} pontos" + (prazo()?.let { ", " + tempoRestante(it, agora) } ?: ""))
+    "tarefa_perdida" -> TextoAviso(
+      if (s("by").isEmpty()) "Prazo perdido: ${s("title")}" else "${s("by")} marcou como perdida: ${s("title")}", 
+      when {
+        s("who").isEmpty() -> "Todos do grupo receberam"
+        s("mine") == "true" -> "Você recebeu"
+        else -> "${s("who")} recebeu"
+      } + " ${s("points")} de karma negativo")
     "categoria" -> TextoAviso("Agora você é ${Categoria.de(s("to")).nome}", "Antes: ${Categoria.de(s("from")).nome}")
     "titulo" -> TextoAviso("Título desbloqueado", s("name"))
     "convite" -> TextoAviso("Convite para ${s("group")}", "${s("from")} chamou você. Abra o Karma para aceitar.")

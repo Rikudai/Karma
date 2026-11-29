@@ -23,7 +23,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.CompositionLocalProvider
 import com.rikudai.karma.dados.Agenda
-import com.rikudai.karma.dados.Convite
 import com.rikudai.karma.dados.Evento
 import com.rikudai.karma.dados.Grupo
 import com.rikudai.karma.dados.Lista
@@ -46,11 +45,9 @@ import com.rikudai.karma.ui.CartaoIa
 import com.rikudai.karma.ui.Entrar
 import com.rikudai.karma.ui.Formulario
 import com.rikudai.karma.ui.FormularioTarefa
-import com.rikudai.karma.ui.Grupos
 import com.rikudai.karma.ui.MeuPerfil
 import com.rikudai.karma.ui.Pessoas
 import com.rikudai.karma.ui.Realizadas
-import com.rikudai.karma.ui.Tarefas
 import com.rikudai.karma.ui.TemaKarma
 import java.io.File
 import java.time.Instant
@@ -86,8 +83,7 @@ class TelasTest {
       "2026-11-30", null, "08:00:00", "hora", "23:59:00")),
     titulos = listOf(Titulo("mestre_limpeza", "Mestre da limpeza", null, "tipo", "limpeza", 11, 1),
       Titulo("varal", "Rei do varal", "Rainha do varal", "tipo", "lavanderia", 11, 3)),
-    ganhos = listOf(TituloGanho("a", "mestre_limpeza"), TituloGanho("a", "varal")),
-    convites = listOf(Convite("c", "Família", "Clara")))
+    ganhos = listOf(TituloGanho("a", "mestre_limpeza"), TituloGanho("a", "varal")))
 
   private fun mostrar(nome: String, escuro: Boolean = true, fonte: Float = 1f, conteudo: @Composable () -> Unit) {
     tela.setContent {
@@ -114,36 +110,6 @@ class TelasTest {
     tela.onNodeWithText("Senha").performTextInput("segredo")
     tela.onNodeWithText("Entrar").performClick()
     assertEquals("a@b.c" to "segredo", dados)
-  }
-
-  @Test fun grupos() {
-    var aceito: String? = null
-    mostrar("grupos") { Grupos(painel, false, {}, {}, { aceito = it }, {}) }
-    tela.onNodeWithText("Convite para Família").assertIsDisplayed()
-    tela.onNodeWithText("Entrar no grupo").performClick()
-    assertEquals("c", aceito)
-    tela.onNodeWithContentDescription("Profissional", useUnmergedTree = true).assertExists()
-  }
-
-  @Test fun gruposVazio() = mostrar("grupos-vazio", escuro = false) { Grupos(Painel("a"), false, {}, {}, {}, {}) }
-
-  @Test fun tarefasPedemConfirmacao() {
-    var feita: Tarefa? = null
-    mostrar("tarefas") { Tarefas(painel, g, false, agora, { feita = it }, {}, {}) }
-    tela.onAllNodesWithText("Concluir")[1].performClick()
-    assertNull(feita)
-    foto("tarefas-confirmar")
-    tela.onNodeWithText("Concluir e ganhar 9 pontos?").assertIsDisplayed()
-    tela.onAllNodesWithText("Concluir").let { it[it.fetchSemanticsNodes().lastIndex].performClick() }
-    assertEquals("1", feita?.id)
-  }
-
-  @Test fun tarefasClaro() = mostrar("tarefas-claro", escuro = false) { Tarefas(painel, g, false, agora, {}, {}, {}) }
-  @Test fun tarefasFonteGrande() = mostrar("tarefas-fonte200", fonte = 2f) { Tarefas(painel, g, false, agora, {}, {}, {}) }
-
-  @Test fun soCancelaAPropriaENoPrazo() {
-    mostrar("tarefas-cancelar") { Tarefas(painel, g, false, agora, {}, {}, {}) }
-    assertEquals(1, tela.onAllNodesWithText("Cancelar").fetchSemanticsNodes().size) // só a 2: minha e sem prazo
   }
 
   @Test fun agenda() {

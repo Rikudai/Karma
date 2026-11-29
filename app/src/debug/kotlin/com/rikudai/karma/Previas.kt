@@ -1,0 +1,52 @@
+package com.rikudai.karma
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.rikudai.karma.dominio.Tipo
+import com.rikudai.karma.ui.Selo
+import com.rikudai.karma.ui.TemaKarma
+
+// Para usar o app no Android Studio, sem celular e sem emulador: docs/testar-no-pc.md
+private const val CELULAR = "spec:width=390dp,height=844dp,dpi=420"
+
+@Preview(name = "1. App", device = CELULAR)
+@Composable
+fun AppEscuro() = TemaKarma(escuro = true) { AppDemo() }
+
+@Preview(name = "2. App, tema claro", device = CELULAR)
+@Composable
+fun AppClaro() = TemaKarma(escuro = false) { AppDemo() }
+
+@Preview(name = "3. App, letra grande (200%)", device = CELULAR, fontScale = 2f)
+@Composable
+fun AppLetraGrande() = TemaKarma(escuro = true) { AppDemo() }
+
+@Preview(name = "4. Primeira vez: ligar a IA", device = CELULAR)
+@Composable
+fun AppComConvite() = TemaKarma(escuro = true) { AppDemo(Amostra.estado().copy(convidarIa = true)) }
+
+@Composable
+fun Pacote() = Surface {
+  Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Tipo.entries.forEach { t ->
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Selo(t); Text(t.nome) }
+    }
+  }
+}
+
+@Preview(name = "5. Ícones e cores, escuro")
+@Composable
+fun PacoteEscuro() = TemaKarma(escuro = true) { Pacote() }
+
+@Preview(name = "6. Ícones e cores, claro")
+@Composable
+fun PacoteClaro() = TemaKarma(escuro = false) { Pacote() }

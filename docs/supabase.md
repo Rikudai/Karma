@@ -27,3 +27,22 @@ SQL com comandos de exclusão pede confirmação de uma pessoa quando vai pelo M
 | politicas | 14 | `97307420e7515a917cd2a3f6b70c55b2` |
 | restricoes | 83 | `6ddba5aaaead1ee02574d84b9be05511` |
 | titulos | 20 | `fa6184ad7e77165ea71ec0f8891fe993` |
+
+## Migração 10: pendente de aplicação
+
+`20261129000010_responsavel.sql` (responsável, perdida e foto) passou nos testes locais e **ainda não está no
+servidor**. O app 0.2.0 depende dela; o 0.1.0 continua funcionando depois dela. Para aplicar sem token: abrir o
+[editor SQL do projeto](https://supabase.com/dashboard/project/qsjrvbwmveeivnequmxj/sql/new), colar o arquivo inteiro
+e clicar em Run. Depois, `fingerprint.sql` deve dar:
+
+| kind | n | md5 |
+|---|---|---|
+| acessos | 14 | `23a48700870dc398f3f20e2ef1ea6c04` |
+| colunas | 134 | `853af1a974f514765b6fee8415781003` |
+| execucao | 52 | `433f225c0b7bb0f6e6c0edbeda7de724` |
+| funcoes | 94 | `b674c64254fc269738fd594b1755c034` |
+| gatilhos | 3 | `944fdcccfb51a2c26ae5912abe4361bb` |
+| indices | 49 | `11dbb0431f4661d39a21f32ae6421dd6` |
+| politicas | 15 | `02f5025f1368be804574a72ed3ee4cf4` |
+| restricoes | 88 | `cc2f2faa1958bfd6319c17c5b7066b1a` |
+| titulos | 20 | `fa6184ad7e77165ea71ec0f8891fe993` |

@@ -84,7 +84,21 @@ class VivoTest {
     assertEquals(listOf("primeira"), c.titulos)
     recusa("já foi concluída") { b.concluir(t1) }
     recusa("não faz parte") { b.cancelar(t2) }
+    b.atribuir(t2, ida)
+    assertEquals(ida, a.painel(ida).abertas(g).single { it.id == t2 }.responsavel)
+    b.atribuir(t2, null)
     a.cancelar(t2)
+    val t3 = a.criarTarefa(lista, "Dividida", nota, null, idb)
+    assertEquals(idb, b.painel(idb).abertas(g).single().responsavel)
+    b.perder(t3)
+    recusa("já foi concluída") { a.perder(t3) }
+    b.painel(idb).let { p -> assertEquals(listOf(0.0, 20.0), listOf(p.saldo(ida).negative, p.saldo(idb).negative)) }
+    recusa("essa foto") { a.salvarFoto("nada") }
+    a.salvarFoto(java.util.Base64.getEncoder().encodeToString(byteArrayOf(-1, -40, -1, -32) + ByteArray(400)))
+    assertEquals(listOf(ida), b.painel(idb).fotos.map { it.pessoa })
+    assertEquals(1, b.fotos(listOf(ida)).size)
+    a.salvarFoto(null)
+    assertTrue(b.painel(idb).fotos.isEmpty())
     a.usarTitulo("primeira", false)
     val pa = a.painel(ida)
     assertEquals("Primeira de muitas", pa.nomeTitulo(pa.perfil(ida)))
@@ -92,11 +106,12 @@ class VivoTest {
     recusa("não desbloqueou") { b.usarTitulo("lenda", false) }
     assertEquals(1, b.realizadas().size)
     assertEquals(1, a.extrato().size)
-    assertTrue("extrato é só da pessoa", b.extrato().isEmpty())
+    assertEquals("extrato é só da pessoa", listOf("perda"), b.extrato().map { it.kind })
     val terca = Repeticao("semanal", listOf(2), null, LocalDate.now().toString(), null, "08:00", "hora", "23:59", null)
-    a.agendar(lista, "Tirar o lixo", nota, terca)
+    a.agendar(lista, "Tirar o lixo", nota, terca, idb)
     val ag = b.painel(idb).agendas.single()
     assertEquals(listOf(2), ag.weekdays)
+    assertEquals(idb, ag.responsavel)
     assertTrue(b.proximas(g).size in 1..3)
     recusa("Só quem criou") { b.pausarAgenda(ag.id, true) }
     recusa("pelo menos 1 hora") { a.agendar(lista, "x", nota, terca.copy(horaFim = "08:10")) }

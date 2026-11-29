@@ -44,7 +44,7 @@ import java.time.ZoneId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Ajustes(e: Estado, p: Painel, vm: AppVM, voltar: () -> Unit) {
+fun Ajustes(e: Estado, p: Painel, vm: Acoes, voltar: () -> Unit) {
   LaunchedEffect(Unit) { vm.acompanharModelo() }
   Scaffold(topBar = {
     TopAppBar({ Text("Ajustes") }, navigationIcon = { IconButton(voltar) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") } })

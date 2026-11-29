@@ -56,6 +56,7 @@ data class Tarefa(
   @SerialName("deadline_at") val prazoTexto: String? = null,
   val status: String = "aberta",
   @SerialName("schedule_id") val agenda: String? = null,
+  @SerialName("assignee_id") val responsavel: String? = null,
 ) {
   val inicio: Instant get() = instante(inicioTexto)
   val prazo: Instant? get() = prazoTexto?.let(::instante)
@@ -66,7 +67,7 @@ data class Tarefa(
     (prazo == null || !agora.isAfter(inicio.plusSeconds(600)))
 
   companion object {
-    const val COLUNAS = "id,list_id,group_id,created_by,title,type,points,engine,starts_at,deadline_at,status,schedule_id"
+    const val COLUNAS = "id,list_id,group_id,created_by,title,type,points,engine,starts_at,deadline_at,status,schedule_id,assignee_id"
   }
 }
 
@@ -94,10 +95,11 @@ data class Agenda(
   @SerialName("end_hours") val horas: Int? = null,
   val paused: Boolean = false,
   @SerialName("skip_date") val pulada: String? = null,
+  @SerialName("assignee_id") val responsavel: String? = null,
 ) {
   companion object {
     const val COLUNAS = "id,list_id,group_id,created_by,title,type,effort,duration,unpleasant,points,engine,repeat," +
-      "weekdays,month_day,start_date,until_date,start_time,end_kind,end_time,end_hours,paused,skip_date"
+      "weekdays,month_day,start_date,until_date,start_time,end_kind,end_time,end_hours,paused,skip_date,assignee_id"
   }
 }
 
@@ -186,6 +188,13 @@ data class Conclusao(
   @SerialName("new_titles") val titulos: List<String> = emptyList(),
 )
 
+/** Só a data: a imagem é baixada quando muda (ver Fotos). */
+@Serializable
+data class VersaoFoto(@SerialName("user_id") val pessoa: String, @SerialName("updated_at") val em: String)
+
+@Serializable
+data class Foto(@SerialName("user_id") val pessoa: String, val jpeg: String, @SerialName("updated_at") val em: String)
+
 /** Tudo que as telas principais precisam. Também é o que fica em cache para ver sem internet. */
 @Serializable
 data class Painel(
@@ -201,6 +210,7 @@ data class Painel(
   val ganhos: List<TituloGanho> = emptyList(),
   val convites: List<Convite> = emptyList(),
   val enviados: List<ConviteEnviado> = emptyList(),
+  val fotos: List<VersaoFoto> = emptyList(),
 ) {
   fun perfil(id: String?) = perfis.firstOrNull { it.id == id }
   fun saldo(id: String) = saldos.firstOrNull { it.pessoa == id } ?: Saldo(id)

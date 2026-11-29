@@ -1,5 +1,10 @@
 package com.rikudai.karma.ui
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -92,11 +97,18 @@ fun IconeCategoria(c: Categoria, tamanho: Dp = 18.dp) {
   }
 }
 
+/** Fotos das pessoas, por id. Quem não tem foto aparece com a inicial. */
+val LocalFotos = staticCompositionLocalOf<Map<String, ImageBitmap>> { emptyMap() }
+
 @Composable
-fun Retrato(p: Perfil?, tamanho: Dp = 40.dp) {
-  Box(Modifier.size(tamanho).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clearAndSetSemantics {},
+fun Retrato(p: Perfil?, tamanho: Dp = 40.dp, modifier: Modifier = Modifier) {
+  val foto = LocalFotos.current[p?.id]
+  Box(modifier.size(tamanho).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clearAndSetSemantics {},
     contentAlignment = Alignment.Center) {
-    Text(p?.name?.trim()?.firstOrNull()?.uppercase() ?: "?", color = MaterialTheme.colorScheme.onPrimary,
+    if (foto != null) Image(foto, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    else Text(p?.name?.trim()?.firstOrNull()?.uppercase() ?: "?", color = MaterialTheme.colorScheme.onPrimary,
+      // Acompanha o círculo, não a fonte do sistema: é um desenho, não um texto para ler.
+      fontSize = with(LocalDensity.current) { (tamanho * 0.45f).toSp() }, lineHeight = with(LocalDensity.current) { (tamanho * 0.55f).toSp() },
       style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
   }
 }

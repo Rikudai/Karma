@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -98,6 +99,8 @@ data class Formulario(
   val horas: Int = 3,
   /** Data final da repetição, opcional. */
   val ate: String? = null,
+  /** Quem faz. Nulo: qualquer pessoa. */
+  val responsavel: String? = null,
 ) {
   fun instantePrazo(agora: Instant, zona: ZoneId): Instant? = when (prazo) {
     "1h" -> agora.plusSeconds(3660) // um minuto de folga para rede e relógio adiantado do servidor
@@ -140,7 +143,7 @@ data class Formulario(
       titulo = a.title, quando = if (a.repeat == "uma_vez") 1 else 2,
       frequencia = if (a.repeat == "uma_vez") "semanal" else a.repeat, dias = a.weekdays.orEmpty(),
       diaDoMes = a.diaDoMes ?: 1, inicio = maxOf(LocalDate.parse(a.inicio), hoje).toString(), hora = a.hora.take(5),
-      fim = a.fim, horaFim = a.horaFim?.take(5) ?: "23:59", horas = a.horas ?: 3, ate = a.ate)
+      fim = a.fim, horaFim = a.horaFim?.take(5) ?: "23:59", horas = a.horas ?: 3, ate = a.ate, responsavel = a.responsavel)
   }
 }
 
@@ -150,7 +153,7 @@ private inline fun <reified T> guardar(): Saver<T, String> =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NovaTarefa(p: Painel, g: Grupo, editando: Agenda?, ocupado: Boolean, vm: AppVM, voltar: () -> Unit) {
+fun NovaTarefa(p: Painel, g: Grupo, editando: Agenda?, ocupado: Boolean, vm: Acoes, voltar: () -> Unit) {
   DisposableEffect(Unit) { vm.prepararIa(); onDispose { vm.soltarIa() } }
   LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.soltarIa() }
   val listas = p.listas.filter { it.grupo == g.id }
@@ -162,10 +165,11 @@ fun NovaTarefa(p: Painel, g: Grupo, editando: Agenda?, ocupado: Boolean, vm: App
     editando?.let { a -> Avaliacao(Tipo.de(a.type), a.effort, a.duration, a.unpleasant, Motor.entries.firstOrNull { it.slug == a.engine } ?: Motor.REGRAS) },
     avaliar = vm::avaliar, voltar = voltar) { f, a ->
     val titulo = f.titulo.trim()
+    val quem = f.responsavel?.takeIf { r -> p.membrosDe(g.id).any { it.id == r } }
     when {
-      editando != null -> vm.editarAgenda(editando.id, titulo, a, f.repeticao(), voltar)
-      f.quando == 0 -> vm.criarTarefa(f.lista, titulo, a, f.instantePrazo(Instant.now(), ZoneId.systemDefault()), voltar)
-      else -> vm.agendar(f.lista, titulo, a, f.repeticao(), voltar)
+      editando != null -> vm.editarAgenda(editando.id, titulo, a, f.repeticao(), quem, voltar)
+      f.quando == 0 -> vm.criarTarefa(f.lista, titulo, a, f.instantePrazo(Instant.now(), ZoneId.systemDefault()), quem, voltar)
+      else -> vm.agendar(f.lista, titulo, a, f.repeticao(), quem, voltar)
     }
   }
 }
@@ -183,6 +187,7 @@ fun FormularioTarefa(p: Painel, g: Grupo, editando: Boolean, ocupado: Boolean, i
   val escopo = rememberCoroutineScope()
   val zona = ZoneId.systemDefault()
   val listas = p.listas.filter { it.grupo == g.id }
+  val membros = p.membrosDe(g.id)
   val atual = f.copy(titulo = titulo)
   val avaliarAgora = {
     val t = titulo.trim()
@@ -222,6 +227,10 @@ fun FormularioTarefa(p: Painel, g: Grupo, editando: Boolean, ocupado: Boolean, i
         pronta == null -> Button(avaliarAgora, Modifier.fillMaxWidth(), enabled = titulo.isNotBlank()) { Text("Avaliar tarefa") }
         else -> {
           CartaoNota(pronta) { nota = it }
+          if (membros.size > 1) {
+            Secao("Quem faz")
+            QuemFaz(membros, p.eu, f.responsavel?.takeIf { r -> membros.any { it.id == r } }) { f = f.copy(responsavel = it) }
+          }
           if (!editando) {
             Secao("Quando")
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -247,9 +256,11 @@ fun FormularioTarefa(p: Painel, g: Grupo, editando: Boolean, ocupado: Boolean, i
 }
 
 @Composable
-private fun CartaoNota(a: Avaliacao, mudar: (Avaliacao) -> Unit) = Card(Modifier.fillMaxWidth()) {
+private fun CartaoNota(a: Avaliacao, mudar: (Avaliacao) -> Unit) = Card(Modifier.fillMaxWidth(),
+  colors = CardDefaults.cardColors(LocalKarma.current.cartao(a.tipo))) {
   Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Selo(a.tipo, 48.dp)
       Column(Modifier.weight(1f)) {
         Text(pontos(a.pontos), style = MaterialTheme.typography.headlineSmall)
         Text("Esforço ${a.esforco} de 5, desagrado ${a.desagrado} de 5", style = MaterialTheme.typography.bodyMedium,
@@ -257,20 +268,23 @@ private fun CartaoNota(a: Avaliacao, mudar: (Avaliacao) -> Unit) = Card(Modifier
       }
       Text(a.motor.nome, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Escolha("Tipo", Tipo.entries.map { it.slug to it.nome }, a.tipo.slug) { mudar(a.copy(tipo = Tipo.de(it))) }
+    Escolha("Tipo", Tipo.entries.map { it.slug to it.nome }, a.tipo.slug, tipos = true) { mudar(a.copy(tipo = Tipo.de(it))) }
     Escolha("Duração", DURACOES.mapIndexed { i, d -> "${i + 1}" to d }, "${a.duracao}") { mudar(a.copy(duracao = it.toInt())) }
   }
 }
 
 @Composable
-private fun Escolha(rotulo: String, opcoes: List<Pair<String, String>>, atual: String, escolher: (String) -> Unit) {
+private fun Escolha(rotulo: String, opcoes: List<Pair<String, String>>, atual: String, tipos: Boolean = false, escolher: (String) -> Unit) {
   var aberto by remember { mutableStateOf(false) }
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     Text(rotulo, Modifier.weight(1f))
     Box {
       OutlinedButton({ aberto = true }) { Text(opcoes.firstOrNull { it.first == atual }?.second ?: "Escolher") }
       DropdownMenu(aberto, { aberto = false }) {
-        opcoes.forEach { (id, nome) -> DropdownMenuItem({ Text(nome) }, { aberto = false; escolher(id) }) }
+        opcoes.forEach { (id, nome) ->
+          val tipo = if (tipos) Tipo.de(id) else null
+          DropdownMenuItem({ Text(nome) }, { aberto = false; escolher(id) }, leadingIcon = tipo?.let { { Selo(it, 28.dp) } })
+        }
       }
     }
   }
@@ -288,8 +302,9 @@ private fun PrazoAgora(f: Formulario, mudar: (Formulario) -> Unit) {
     BotaoData(f.dataPrazo) { mudar(f.copy(dataPrazo = it)) }
     BotaoHora(f.horaPrazo) { mudar(f.copy(horaPrazo = it)) }
   }
-  Text(if (f.prazo == "sem") "Sem prazo, a tarefa não perde valor nem gera prejuízo."
-    else "Os pontos caem até zerar no prazo. Se ninguém concluir, todos do grupo perdem o valor cheio.",
+  Text(if (f.prazo == "sem") "Sem prazo, a tarefa não perde valor. Só gera prejuízo se alguém marcar como perdida."
+    else if (f.responsavel != null) "Os pontos caem até zerar no prazo. Se zerar, só quem ficou com a tarefa recebe o valor cheio em karma negativo."
+    else "Os pontos caem até zerar no prazo. Se zerar, todos do grupo recebem o valor cheio em karma negativo.",
     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
