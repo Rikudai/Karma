@@ -6,7 +6,7 @@
 
 ## Estado em 2026-11-29: publicado
 
-As 13 migrações estão aplicadas e o esquema é idêntico ao testado. Conta nova só nasce por login Google (ver o fim
+As 14 migrações estão aplicadas e o esquema é idêntico ao testado. Conta nova só nasce por login Google (ver o fim
 deste arquivo). As duas contas de teste foram criadas pelo administrador e as senhas ficam só em
 `.local/contas-de-teste.txt`, fora do Git. A tabela a seguir é o histórico das migrações 1 a 9.
 
@@ -59,6 +59,25 @@ funcionando; o 0.4.0 exige as duas.
 | indices | 49 | `11dbb0431f4661d39a21f32ae6421dd6` |
 | politicas | 15 | `02f5025f1368be804574a72ed3ee4cf4` |
 | restricoes | 90 | `53e92fb9363c88c89c27e7bc94fa4ace` |
+| titulos | 47 | `398587ef3b96e822a7dd45693215d59e` |
+
+## Migração 14: aplicada em 2026-11-30
+
+Quem fez a tarefa e Bonus Rush. Aplicada pelo editor SQL, em uma transação, depois de ensaiada em um banco local na 13 com
+dados. Esquema igual ao testado em 9 de 9 impressões digitais, com dados e saldos preservados. O app 0.4.0 continua
+funcionando (`complete_task`); o 0.5.0 exige a 14 (`complete_task_by` e `bonus_rushes`). O editor avisa de operação
+destrutiva porque ela recria uma função e duas restrições.
+
+| kind | n | md5 |
+|---|---|---|
+| acessos | 15 | `cffef534b51a80f66ccb599d1a7551ea` |
+| colunas | 140 | `1321dcea587790ee769459cebbf245bb` |
+| execucao | 56 | `d6e9bc883425e3518ebb63cc1b7c18d4` |
+| funcoes | 104 | `92928ae1dd1bb4f3b04951f883764968` |
+| gatilhos | 3 | `944fdcccfb51a2c26ae5912abe4361bb` |
+| indices | 50 | `4bbf037f8e5e452291f87fe15b155e72` |
+| politicas | 16 | `72eb62d21b09a1fbb303aa557969f6c4` |
+| restricoes | 92 | `92ad06957b2e8e47681d40f51bcf570c` |
 | titulos | 47 | `398587ef3b96e822a7dd45693215d59e` |
 
 ## Login com Google
