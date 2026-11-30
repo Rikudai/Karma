@@ -11,8 +11,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.rikudai.karma.dados.Rush
 import com.rikudai.karma.dominio.Categoria
 import com.rikudai.karma.dominio.Tipo
+import java.time.Instant
 import com.rikudai.karma.ui.IconeCategoria
 import com.rikudai.karma.ui.Selo
 import com.rikudai.karma.ui.TemaKarma
@@ -35,6 +37,14 @@ fun AppLetraGrande() = TemaKarma(escuro = true) { AppDemo() }
 @Preview(name = "4. Primeira vez: ligar a IA", device = CELULAR)
 @Composable
 fun AppComConvite() = TemaKarma(escuro = true) { AppDemo(Amostra.estado().copy(convidarIa = true)) }
+
+@Preview(name = "8. Bonus Rush", device = CELULAR)
+@Composable
+fun AppNoRush() = TemaKarma(escuro = true) {
+  AppDemo(Amostra.estado().let { e ->
+    e.copy(painel = e.painel?.copy(rushes = listOf(Rush(Instant.now().minusSeconds(3600).toString(), Instant.now().plusSeconds(7200).toString()))))
+  })
+}
 
 @Composable
 fun Pacote() = Surface {

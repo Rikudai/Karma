@@ -79,10 +79,10 @@ class VivoTest {
     assertEquals(listOf(t1, t2), pb.abertas(g).map { it.id })
     assertEquals(20, pb.abertas(g)[0].valor(Instant.now()))
     assertEquals(20, pb.abertas(g)[0].points)
-    val c = a.concluir(t1)
+    val c = a.concluir(t1, listOf(ida))
     assertEquals(20, c.awarded)
     assertEquals(listOf("primeira"), c.titulos)
-    recusa("já foi concluída") { b.concluir(t1) }
+    recusa("já foi concluída") { b.concluir(t1, listOf(idb)) }
     recusa("não faz parte") { b.cancelar(t2) }
     b.atribuir(t2, ida)
     assertEquals(ida, a.painel(ida).abertas(g).single { it.id == t2 }.responsavel)

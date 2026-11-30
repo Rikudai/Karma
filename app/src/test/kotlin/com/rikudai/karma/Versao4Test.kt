@@ -73,7 +73,6 @@ import com.rikudai.karma.ui.PainelDeNovidades
 import com.rikudai.karma.ui.Ranking
 import com.rikudai.karma.ui.faixa
 import com.rikudai.karma.ui.faltaParaSubir
-import com.rikudai.karma.ui.ganho
 import com.rikudai.karma.ui.Principal
 import com.rikudai.karma.ui.TemaKarma
 import com.rikudai.karma.ui.iconeDoTitulo
@@ -594,30 +593,10 @@ class Versao4Test {
   }
   // Divisão dos pontos
 
-  @Test fun semResponsavelDivideEntreOGrupo() {
-    val p = Amostra.painel()
-    fun x(id: String) = p.tarefas.first { it.id == id }
-    assertEquals(listOf(2, 1, 1), listOf("7", "1", "2").map { p.divide(x(it)) })
-    assertEquals("quem saiu não é responsável", 2, p.divide(x("1").copy(responsavel = "sumiu")))
-    assertEquals("sozinho no grupo não divide", 1, p.copy(membros = p.membros.filter { it.pessoa == "a" }).divide(x("7")))
-    val agora = Instant.now()
-    assertEquals("11 pontos divididos entre 2 pessoas: 5,5 para cada", ganho(x("7"), p, agora))
-    assertEquals("34 pontos para quem concluir", ganho(x("4").copy(prazoTexto = null), p, agora))
-  }
   @Test fun parteCortadaNoCentavoComoNoServidor() {
     assertEquals(listOf("10", "6,66", "0,33", "20", "0,14", "5,5"),
       listOf(20 to 2, 20 to 3, 1 to 3, 20 to 1, 1 to 7, 11 to 2).map { (v, n) -> decimal(Regras.parte(v, n)) })
     assertEquals(0.0, Regras.parte(0, 0), 0.0)
-  }
-  @Test fun concluirSemResponsavelExplicaADivisaoAntes() {
-    principal()
-    tela.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasContentDescription("Concluir: Organizar a despensa"))
-    tela.onNodeWithContentDescription("Concluir: Estender as roupas no varal").performClick()
-    foto("app-dividir")
-    tela.onNodeWithText("Concluir e dividir 11 pontos?").assertIsDisplayed()
-    tela.onNodeWithText("5,5 para cada", substring = true).assertIsDisplayed()
-    tela.onNode(hasText("Concluir") and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
-    assertEquals(listOf(1265.5, 45.5), listOf("a", "b").map { vm.e.painel!!.saldo(it).positive })
   }
   @Test fun respostaDoServidorNovoEDoAntigo() {
     val j = Json { ignoreUnknownKeys = true }

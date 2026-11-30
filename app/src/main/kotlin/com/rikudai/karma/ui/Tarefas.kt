@@ -45,6 +45,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +60,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rikudai.karma.R
@@ -69,7 +71,6 @@ import com.rikudai.karma.dados.Perfil
 import com.rikudai.karma.dados.Tarefa
 import com.rikudai.karma.dominio.Regras
 import com.rikudai.karma.dominio.comSinal
-import com.rikudai.karma.dominio.decimal
 import com.rikudai.karma.dominio.tempoRestante
 import java.time.Instant
 import java.time.ZoneId
@@ -84,13 +85,6 @@ fun prejuizo(t: Tarefa, p: Painel): String {
     quem.id == p.eu -> "você recebe ${pontos(t.points)} de karma negativo"
     else -> "só ${quem.name} recebe ${pontos(t.points)} de karma negativo"
   }
-}
-
-/** O que acontece com os pontos ao concluir. */
-fun ganho(t: Tarefa, p: Painel, agora: Instant): String {
-  val valor = t.valor(agora)
-  val n = p.divide(t)
-  return if (n > 1) "${pontos(valor)} divididos entre $n pessoas: ${decimal(Regras.parte(valor, n))} para cada" else "${pontos(valor)} para quem concluir"
 }
 
 /** Hoje, depois e sem prazo: a ordem em que a pessoa precisa olhar. */
@@ -109,8 +103,10 @@ fun porUrgencia(tarefas: List<Tarefa>, agora: Instant, zona: ZoneId): List<Pair<
 private const val MINHAS = "minhas"
 
 @Composable
-fun Tarefas(p: Painel, g: Grupo, ocupado: Boolean, agora: Instant, vm: Acoes, abrir: String? = null) {
+fun Tarefas(p: Painel, g: Grupo, ocupado: Boolean, agora: Instant, vm: Acoes, abrir: String? = null, tempo: State<Float>? = null) {
   val listas = p.listas.filter { it.grupo == g.id }
+  val rush = p.rush(agora).takeIf { tempo != null }
+  val festa = rememberFesta(tempo)
   var escolha by rememberSaveable(g.id) { mutableStateOf<String?>(null) }
   // Um filtro que deixou de existir não pode esconder as tarefas.
   val filtro = escolha?.takeIf { it == MINHAS || listas.any { l -> l.id == it } }
@@ -126,8 +122,12 @@ fun Tarefas(p: Painel, g: Grupo, ocupado: Boolean, agora: Instant, vm: Acoes, ab
   val todas = p.abertas(g.id)
   val minhas = todas.count { it.responsavel == p.eu }
   val vistas = todas.filter { t -> when (filtro) { null -> true; MINHAS -> t.responsavel == p.eu; else -> t.lista == filtro } }
+  festa.Conferir(p.tarefas, ocupado)
+  Box(Modifier.fillMaxSize()) {
+  if (rush != null && tempo != null) FundoRush(tempo)
   LazyColumn(Modifier.fillMaxSize(), contentPadding = margens, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     items(p.convites, key = { "c" + it.id }) { CartaoConvite(it, ocupado, vm::aceitar, vm::recusar) }
+    if (rush != null && tempo != null) item(key = "rush") { FaixaRush(rush, tempo) }
     item(key = "placar") { Placar(p, g, todas, agora) }
     item(key = "filtros") {
       Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -145,18 +145,25 @@ fun Tarefas(p: Painel, g: Grupo, ocupado: Boolean, agora: Instant, vm: Acoes, ab
       item(key = nome) { Secao(nome) }
       items(itens, key = { it.id }) { t ->
         CartaoTarefa(t, p, agora, ocupado, listas.firstOrNull { it.id == t.lista }?.name.takeIf { listas.size > 1 }, { vm.atribuir(t, it) },
-          { pedir("concluir", t) }, { pedir("perder", t) }, { pedir("detalhes", t) }, Modifier.animateItem())
+          { pedir("concluir", t) }, { pedir("perder", t) }, { pedir("detalhes", t) }, Modifier.animateItem(), tempo.takeIf { rush != null })
       }
     }
+  }
+  if (rush != null && tempo != null) {
+    BordaRush(tempo)
+    EntradaRush(tempo)
+  }
+  festa.Desenhar()
   }
   if (criando) PedirTexto("Nova lista", "Nome da lista", "Criar", { criando = false }) { criando = false; vm.criarLista(g.id, it) }
   // A tarefa pode sumir com o diálogo aberto: outra pessoa concluiu ou o prazo acabou.
   val t = p.tarefas.firstOrNull { it.id == alvo } ?: return
   val fechar = { dialogo = null }
   when (dialogo) {
-    "concluir" -> Confirmar(if (p.divide(t) > 1) "Concluir e dividir ${pontos(t.valor(agora))}?" else "Concluir e ganhar ${pontos(t.valor(agora))}?",
-      (if (p.divide(t) > 1) "Ninguém ficou com ela: ${ganho(t, p, agora)}. " else "") + "\"${t.title}\" vai para as suas realizadas. Não dá para desfazer.",
-      "Concluir", fechar) { vm.concluir(t) }
+    "concluir" -> QuemFez(t, p, agora, fechar) { quem ->
+      if (rush != null) festa.esperar(t, p.valor(t, agora))
+      vm.concluir(t, quem)
+    }
     "perder" -> Confirmar("Marcar como perdida?", "\"${t.title}\" sai da lista e ${prejuizo(t, p)}, o valor cheio. Não dá para desfazer.", "Perder", fechar) { vm.perder(t) }
     "cancelar" -> Confirmar("Cancelar a tarefa?", "\"${t.title}\" sai da lista sem prejuízo para ninguém.", "Cancelar tarefa", fechar) { vm.cancelar(t) }
     "detalhes" -> Detalhes(t, p, agora, ocupado, listas.firstOrNull { it.id == t.lista }?.name, { vm.atribuir(t, it) },
@@ -175,7 +182,7 @@ private fun Placar(p: Painel, g: Grupo, abertas: List<Tarefa>, agora: Instant) {
       membros.forEach { m -> Placa(m, p, Modifier.widthIn(max = 320.dp), false) }
     }
     if (abertas.isNotEmpty()) Text(
-      (if (abertas.size == 1) "1 tarefa aberta" else "${abertas.size} tarefas abertas") + ", ${pontos(abertas.sumOf { it.valor(agora) })} em jogo",
+      (if (abertas.size == 1) "1 tarefa aberta" else "${abertas.size} tarefas abertas") + ", ${pontos(abertas.sumOf { p.valor(it, agora) })} em jogo",
       style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
@@ -206,14 +213,15 @@ private fun Placa(m: Perfil, p: Painel, modifier: Modifier, larga: Boolean) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CartaoTarefa(t: Tarefa, p: Painel, agora: Instant, ocupado: Boolean, lista: String?, atribuir: (String?) -> Unit,
-  concluir: () -> Unit, perder: () -> Unit, abrir: () -> Unit, modifier: Modifier = Modifier) {
+  concluir: () -> Unit, perder: () -> Unit, abrir: () -> Unit, modifier: Modifier = Modifier, rush: State<Float>? = null) {
   val k = LocalKarma.current
   val valor = t.valor(agora)
   val prazo = t.prazo
   val acabou = prazo != null && !agora.isBefore(prazo)
   val urgente = prazo != null && valor * 4 <= t.points
   val secundaria = MaterialTheme.colorScheme.onSurfaceVariant
-  Card(modifier.fillMaxWidth().clickable(onClickLabel = "Ver detalhes", onClick = abrir), colors = CardDefaults.cardColors(k.cartao(t.tipo))) {
+  val dobro = if (rush != null) Regras.DOBRO else 1
+  Card(modifier.fillMaxWidth().luzRush(rush, t.id.hashCode()).clickable(onClickLabel = "Ver detalhes", onClick = abrir), colors = CardDefaults.cardColors(k.cartao(t.tipo))) {
     Column(Modifier.padding(start = 12.dp, top = 12.dp, end = 8.dp, bottom = 4.dp)) {
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Selo(t.tipo, 44.dp, nome = t.tipo.nome)
@@ -230,8 +238,12 @@ fun CartaoTarefa(t: Tarefa, p: Painel, agora: Instant, ocupado: Boolean, lista: 
       }
       FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).padding(start = 2.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-          Text("$valor", style = MaterialTheme.typography.titleLarge, color = if (urgente) k.urgente else k.de(t.tipo))
-          Text(if (valor < t.points) "de ${pontos(t.points)}" else if (valor == 1) "ponto" else "pontos", Modifier.padding(bottom = 3.dp),
+          // O valor de antes riscado, e o dobro já somado ao lado.
+          if (rush != null) Text("$valor", Modifier.padding(bottom = 3.dp).clearAndSetSemantics {}, color = secundaria,
+            style = MaterialTheme.typography.bodyMedium.copy(textDecoration = TextDecoration.LineThrough))
+          Text("${valor * dobro}", style = MaterialTheme.typography.titleLarge, color = if (urgente) k.urgente else k.de(t.tipo))
+          if (rush != null) SeloDobro(rush, Modifier.align(Alignment.CenterVertically))
+          Text(if (rush != null) "pontos" else if (valor < t.points) "de ${pontos(t.points)}" else if (valor == 1) "ponto" else "pontos", Modifier.padding(bottom = 3.dp),
             style = MaterialTheme.typography.bodySmall, color = secundaria)
         }
         Mini("Perdida", R.drawable.ui_perdida, "Marcar como perdida: ${t.title}", !ocupado && !acabou, Color.Transparent, k.negativo, perder)
@@ -311,7 +323,8 @@ private fun Detalhes(t: Tarefa, p: Painel, agora: Instant, ocupado: Boolean, lis
           Text(t.tipo.nome, color = k.de(t.tipo), style = MaterialTheme.typography.labelLarge)
         }
       }
-      Text(listOfNotNull("Vale ${pontos(t.valor(agora))}" + if (t.valor(agora) < t.points) " de ${t.points}" else "",
+      Text(listOfNotNull("Vale ${pontos(p.valor(t, agora))}" + if (t.valor(agora) < t.points) " de ${t.points * if (p.rush(agora) != null) Regras.DOBRO else 1}" else "",
+        "em dobro".takeIf { p.rush(agora) != null },
         t.prazo?.let { tempoRestante(it, agora) } ?: "sem prazo", lista?.let { "lista $it" }, p.perfil(t.criador)?.name?.let { "por $it" },
         "recorrente".takeIf { t.agenda != null }, "estimado por regras".takeIf { t.engine == "regras" }).joinToString(" · "),
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)

@@ -30,6 +30,7 @@ import com.rikudai.karma.dados.Preferencias
 import com.rikudai.karma.dados.instante
 import com.rikudai.karma.dominio.Categoria
 import com.rikudai.karma.dominio.Tipo
+import com.rikudai.karma.dominio.hora
 import com.rikudai.karma.dominio.tempoRestante
 import com.rikudai.karma.grafo
 import com.rikudai.karma.ui.CORES_DESTAQUE
@@ -39,6 +40,7 @@ import io.github.jan.supabase.auth.status.SessionStatus
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.first
@@ -49,7 +51,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Texto de um aviso. Separado do Android para ser testado. */
 data class TextoAviso(val titulo: String, val corpo: String, val assunto: String)
 
-private fun Aviso.prazo() = texto("deadline_at").takeIf { it.isNotEmpty() }?.let { runCatching { instante(it) }.getOrNull() }
+private fun Aviso.prazo(campo: String = "deadline_at") = texto(campo).takeIf { it.isNotEmpty() }?.let { runCatching { instante(it) }.getOrNull() }
 private fun pts(n: String) = if (n == "1") "1 ponto" else "$n pontos"
 
 fun textoDe(a: Aviso, agora: Instant): TextoAviso? {
@@ -59,7 +61,24 @@ fun textoDe(a: Aviso, agora: Instant): TextoAviso? {
   return when (a.kind) {
     "tarefa_nova" -> TextoAviso(s("title"), linha(pts(s("points")), falta, s("group")), if (s("yours") == "true") "Nova para você" else "Nova tarefa")
     "prazo" -> TextoAviso(s("title"), linha("Agora vale ${pts(s("value"))}", falta), "Prazo correndo")
-    "tarefa_concluida" -> TextoAviso("${s("by")} concluiu", linha(s("title"), if (s("shared") == "true") "pontos divididos com você" else "+${pts(s("awarded"))}"), "Tarefa concluída")
+    "tarefa_concluida" -> {
+      // Sem "people", quem concluiu usa a 0.4.0, que não pergunta quem fez.
+      val varias = (s("people").toIntOrNull() ?: 1) > 1
+      TextoAviso(when {
+        s("mine") == "true" -> "${s("marker")} marcou que você fez"
+        varias -> "${s("by")} concluíram"
+        else -> "${s("by")} concluiu"
+      }, linha(s("title"), when {
+        s("people").isEmpty() && s("shared") == "true" -> "pontos divididos com você"
+        varias -> "+${pts(s("awarded"))} para cada"
+        else -> "+${pts(s("awarded"))}"
+      }, "Bonus Rush".takeIf { s("bonus") == "true" }), "Tarefa concluída")
+    }
+    "rush" -> a.prazo("ends_at")?.takeIf { it.isAfter(agora) }?.let { fim ->
+      val horas = s("hours").toIntOrNull()
+      TextoAviso("Começou! Pontos em dobro", (if (horas == null) "Até " else if (horas == 1) "Por 1 hora, até " else "Por $horas horas, até ") +
+        "${hora(fim, ZoneId.systemDefault())}. Corre que o sofá não dá ponto.", "Bonus Rush")
+    }
     "tarefa_atribuida" -> TextoAviso(s("title"), linha(pts(s("points")), falta), "${s("by")} deixou com você")
     "tarefa_perdida" -> TextoAviso(s("title"), (if (s("by").isEmpty()) "O prazo acabou. " else "${s("by")} marcou como perdida. ") + when {
       s("who").isEmpty() -> "Todos do grupo receberam"
@@ -92,6 +111,7 @@ class Avisos(private val context: Context, private val repo: KarmaRepo, private 
     canal("tarefas", "Tarefas do grupo", "Novas, deixadas com você, concluídas e perdidas", NotificationManager.IMPORTANCE_HIGH)
     canal("prazo", "Prazos com som", "Na metade, no último quarto e nos 30 minutos finais", NotificationManager.IMPORTANCE_HIGH)
     canal("karma", "Karma e títulos", "Mudança de categoria e medalhas", NotificationManager.IMPORTANCE_HIGH)
+    canal("rush", "Bonus Rush", "Quando começam as horas de pontos em dobro", NotificationManager.IMPORTANCE_HIGH)
     canal("convite", "Convites", "Quando chamam você para um grupo", NotificationManager.IMPORTANCE_HIGH)
     canal(RESUMO, "Resumo do dia", "As tarefas abertas, de manhã e à tardinha", NotificationManager.IMPORTANCE_DEFAULT)
     canal(SILENCIO, "Andamento e avisos sem som", "Contagem dos prazos e o que chega no horário de silêncio", NotificationManager.IMPORTANCE_LOW)
@@ -155,6 +175,7 @@ class Avisos(private val context: Context, private val repo: KarmaRepo, private 
       a.silent -> SILENCIO
       a.kind == "prazo" -> "prazo"
       a.kind == "convite" -> "convite"
+      a.kind == "rush" -> "rush"
       a.kind == "categoria" || a.kind == "titulo" -> "karma"
       else -> "tarefas"
     }
@@ -168,26 +189,33 @@ class Avisos(private val context: Context, private val repo: KarmaRepo, private 
       .setColor((when {
         a.kind == "categoria" -> CORES_DESTAQUE.de(Categoria.de(a.texto("to")))
         a.kind == "tarefa_perdida" -> CORES_DESTAQUE.negativo
+        a.kind == "rush" -> CORES_DESTAQUE.urgente
         i != null -> CORES_DESTAQUE.de(tipo)
         else -> CORES_DESTAQUE.positivo
       }).toArgb())
     when (a.kind) {
       "categoria" -> b.setLargeIcon(figuras.rosto(Categoria.de(a.texto("to"))))
+      "rush" -> b.setLargeIcon(figuras.rush())
       "titulo" -> b.setLargeIcon(figuras.medalha(a.texto("slug"), Nivel.de(a.texto("tier"))))
       "tarefa_concluida" -> b.setLargeIcon(i?.fechou?.let(fotos::guardada)?.let(figuras::redonda) ?: i?.let { figuras.selo(tipo) })
       else -> if (i != null) b.setLargeIcon(figuras.selo(tipo))
     }
     if (a.tarefa != null) b.setGroup(CONJUNTO).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+    a.prazo("ends_at")?.takeIf { a.kind == "rush" }?.let { contarAte(b, it, agora) }
     val prazo = a.prazo()
     if (a.kind == "prazo" && prazo != null && prazo.isAfter(agora)) {
       val valor = a.texto("value").toIntOrNull()
       if (i != null && valor != null) b.setProgress(i.points, valor.coerceIn(0, i.points), false)
-      // O relógio do Android conta sozinho até zerar, e a notificação some no fim.
-      val falta = Duration.between(agora, prazo)
-      if (falta < Duration.ofHours(24)) b.setWhen(prazo.toEpochMilli()).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
-      b.setTimeoutAfter(falta.toMillis())
+      contarAte(b, prazo, agora)
     }
     return b.build()
+  }
+
+  /** O relógio do Android conta sozinho até zerar, e a notificação some no fim. */
+  private fun contarAte(b: NotificationCompat.Builder, fim: Instant, agora: Instant) {
+    val falta = Duration.between(agora, fim)
+    if (falta < Duration.ofHours(24)) b.setWhen(fim.toEpochMilli()).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+    b.setTimeoutAfter(falta.toMillis())
   }
 
   private fun mostrar(a: Aviso, i: InfoTarefa?) {

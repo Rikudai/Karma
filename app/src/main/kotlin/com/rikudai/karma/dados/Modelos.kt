@@ -193,7 +193,17 @@ data class Conclusao(
   /** Valor inteiro da tarefa e entre quantas pessoas foi dividido. */
   val total: Int = 0,
   @SerialName("people") val pessoas: Int = 1,
+  /** A pessoa que apertou o botão está entre as que ganharam. */
+  @SerialName("mine") val minha: Boolean = true,
+  val bonus: Boolean = false,
 )
+
+/** Horas de pontos em dobro. O servidor só mostra depois que começa. */
+@Serializable
+data class Rush(@SerialName("starts_at") val inicioTexto: String, @SerialName("ends_at") val fimTexto: String) {
+  val inicio: Instant get() = instante(inicioTexto)
+  val fim: Instant get() = instante(fimTexto)
+}
 
 /** Só a data: a imagem é baixada quando muda (ver Fotos). */
 @Serializable
@@ -232,14 +242,17 @@ data class Painel(
   val convites: List<Convite> = emptyList(),
   val enviados: List<ConviteEnviado> = emptyList(),
   val fotos: List<VersaoFoto> = emptyList(),
+  val rushes: List<Rush> = emptyList(),
 ) {
+  /** O Bonus Rush que está valendo agora. */
+  fun rush(agora: Instant) = rushes.firstOrNull { !agora.isBefore(it.inicio) && agora.isBefore(it.fim) }
+  /** Quanto a tarefa rende agora, já em dobro durante o rush. */
+  fun valor(t: Tarefa, agora: Instant) = t.valor(agora) * if (rush(agora) != null) Regras.DOBRO else 1
   fun perfil(id: String?) = perfis.firstOrNull { it.id == id }
   fun saldo(id: String) = saldos.firstOrNull { it.pessoa == id } ?: Saldo(id)
   fun nomeTitulo(p: Perfil?) = p?.titulo?.let { s -> titulos.firstOrNull { it.slug == s }?.nome(p.tituloAlt) }
   fun membrosDe(grupo: String) = membros.filter { it.grupo == grupo }.mapNotNull { perfil(it.pessoa) }
     .sortedWith(compareBy({ it.id != eu }, { it.name }))
-  /** Entre quantas pessoas os pontos da tarefa se dividem: sem responsável, o grupo todo. */
-  fun divide(t: Tarefa) = if (perfil(t.responsavel) != null) 1 else membrosDe(t.grupo).size.coerceAtLeast(1)
   fun abertas(grupo: String) = tarefas.filter { it.grupo == grupo }
     .sortedWith(compareBy(nullsLast<Instant>()) { it.prazo })
 }

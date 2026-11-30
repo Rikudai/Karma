@@ -13,7 +13,6 @@ import com.rikudai.karma.avisos.Resumo
 import com.rikudai.karma.avisos.TipoAviso
 import com.rikudai.karma.dados.Atualizacao
 import com.rikudai.karma.dados.Atualizador
-import com.rikudai.karma.dados.Conclusao
 import com.rikudai.karma.dados.CredencialGoogle
 import com.rikudai.karma.dados.Evento
 import com.rikudai.karma.dados.Fotos
@@ -26,9 +25,6 @@ import com.rikudai.karma.dados.Tarefa
 import com.rikudai.karma.dados.Versao
 import com.rikudai.karma.dados.mensagemDe
 import com.rikudai.karma.dados.semInternet
-import com.rikudai.karma.dominio.Regras
-import com.rikudai.karma.dominio.comSinal
-import com.rikudai.karma.dominio.decimal
 import com.rikudai.karma.grafo
 import com.rikudai.karma.ia.Avaliacao
 import com.rikudai.karma.ia.EstadoModelo
@@ -355,12 +351,12 @@ class AppVM(app: Application) : AndroidViewModel(app), Acoes {
   override fun renomearGrupo(id: String, nome: String, depois: () -> Unit) = agir(depois) { g.repo.renomearGrupo(id, nome) }
   override fun remover(grupo: String, pessoa: String) = agir { g.repo.remover(grupo, pessoa) }
 
-  override fun concluir(t: Tarefa) = agir {
+  override fun concluir(t: Tarefa, pessoas: List<String>) = agir {
     val antes = _estado.value.painel?.let { it.saldo(it.eu).categoria }
-    val c = g.repo.concluir(t.id)
+    val c = g.repo.concluir(t.id, pessoas)
     g.avisos.tirarDaBarra(t.id)
     _estado.update { e -> e.copy(painel = e.painel?.let { p -> p.copy(tarefas = p.tarefas.filter { it.id != t.id }) }, realizadas = null, extrato = null) }
-    _recados.send(recadoDe(c, antes?.slug))
+    _estado.value.painel?.let { _recados.send(recadoDe(c, antes?.slug, pessoas, it)) }
   }
 
   override fun cancelar(t: Tarefa) = agir { g.repo.cancelar(t.id); g.avisos.tirarDaBarra(t.id) }
@@ -498,14 +494,5 @@ class AppVM(app: Application) : AndroidViewModel(app), Acoes {
       }
       atualizar()
     }
-  }
-
-  private fun recadoDe(c: Conclusao, antes: String?): String = buildString {
-    if (c.pessoas > 1) append("${pontos(c.total)} divididos: ${decimal(Regras.parte(c.total, c.pessoas))} para cada pessoa. Saldo ${comSinal(c.positive - c.negative)}.")
-    else append("+${pontos(c.awarded)}. Saldo ${comSinal(c.positive - c.negative)}.")
-    if (antes != null && antes != c.category) append(" Agora você é ${com.rikudai.karma.dominio.Categoria.de(c.category).nome}!")
-    val ganhos = c.titulos.mapNotNull { s -> _estado.value.painel?.titulos?.firstOrNull { it.slug == s }?.name }
-    if (ganhos.size == 1) append(" Título novo: ${ganhos.first()}!")
-    else if (c.titulos.isNotEmpty()) append(" Títulos novos desbloqueados!")
   }
 }

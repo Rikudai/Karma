@@ -42,7 +42,7 @@ fun resumoDe(p: Painel, q: Periodo, agora: Instant, zona: ZoneId): TextoResumo? 
     q == Periodo.MANHA -> "Bom dia$comNome! ${tarefas(minhas.size)}"
     else -> "Ainda dá tempo$comNome: ${tarefas(minhas.size)}"
   }
-  val pontos = minhas.sumOf { it.valor(agora) }
+  val pontos = minhas.sumOf { p.valor(it, agora) }
   val corpo = listOfNotNull(
     when (vencem) { 0 -> null; 1 -> "1 vence hoje"; else -> "$vencem vencem hoje" },
     if (minhas.isEmpty()) null else if (pontos == 1) "1 ponto em jogo" else "$pontos pontos em jogo",

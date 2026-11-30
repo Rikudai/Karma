@@ -89,6 +89,9 @@ fun Principal(e: Estado, p: Painel, vm: Acoes, novaTarefa: (String) -> Unit, edi
     escolhido = t.grupo
     aba = 0
   }
+  val agora = rememberAgora()
+  val rush = p.rush(agora)
+  val tempo = rush?.let { rememberTempoRush(it.inicioTexto, aba == 0) }
   if (e.modelo is EstadoModelo.Baixando || e.modelo == EstadoModelo.Conferindo) LaunchedEffect(Unit) { vm.acompanharModelo() }
   Scaffold(
     topBar = {
@@ -109,7 +112,8 @@ fun Principal(e: Estado, p: Painel, vm: Acoes, novaTarefa: (String) -> Unit, edi
       }
     },
     floatingActionButton = {
-      if (g != null && aba < 2) FloatingActionButton({ novaTarefa(g.id) }, containerColor = MaterialTheme.colorScheme.primary) { Icon(Icons.Filled.Add, "Nova tarefa") }
+      if (g != null && aba < 2) FloatingActionButton({ novaTarefa(g.id) }, containerColor = if (rush != null && aba == 0) CORES_RUSH[1] else MaterialTheme.colorScheme.primary,
+        contentColor = if (rush != null && aba == 0) TINTA_RUSH else MaterialTheme.colorScheme.onPrimary) { Icon(Icons.Filled.Add, "Nova tarefa") }
     },
   ) { borda ->
     Column(Modifier.padding(borda).fillMaxSize()) {
@@ -123,7 +127,7 @@ fun Principal(e: Estado, p: Painel, vm: Acoes, novaTarefa: (String) -> Unit, edi
             vm::renomearGrupo, vm::usarTitulo)
         }
         g == null -> SemGrupo(p, e.ocupado, { criando = true }, vm::aceitar, vm::recusar)
-        aba == 0 -> Tarefas(p, g, e.ocupado, rememberAgora(), vm, e.abrirTarefa)
+        aba == 0 -> Tarefas(p, g, e.ocupado, agora, vm, e.abrirTarefa, tempo)
         aba == 1 -> {
           LaunchedEffect(g.id, p.agendas) { vm.carregarProximas(g.id) }
           AgendaDoGrupo(p, g, e.proximas[g.id], e.ocupado, { a, v -> vm.pausar(a, v, g.id) }, { vm.pular(it, g.id) },

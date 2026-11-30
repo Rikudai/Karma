@@ -52,6 +52,7 @@ import com.rikudai.karma.ui.NovaTarefa
 import com.rikudai.karma.ui.Principal
 import com.rikudai.karma.ui.Sessao
 import com.rikudai.karma.ui.TelaDeRealizadas
+import com.rikudai.karma.ui.partes
 import com.rikudai.karma.ui.prejuizo
 import java.time.Instant
 import java.time.LocalTime
@@ -146,13 +147,12 @@ class AcoesDemo(inicio: Estado = Amostra.estado(), private val recado: (String) 
   }
   override fun remover(grupo: String, pessoa: String) = painel { it.copy(membros = it.membros - Membro(grupo, pessoa)) }
 
-  override fun concluir(t: Tarefa) {
-    val v = t.valor(Instant.now())
+  override fun concluir(t: Tarefa, pessoas: List<String>) {
     val p = e.painel ?: return
-    val n = p.divide(t)
+    val v = p.valor(t, Instant.now())
     tirar(t)
-    (if (n > 1) p.membrosDe(t.grupo).map { it.id } else listOf(p.eu)).forEach { mudarSaldo(it, Regras.parte(v, n), 0.0) }
-    recado(if (n > 1) "$v pontos divididos entre $n pessoas." else "+$v pontos.")
+    pessoas.forEach { mudarSaldo(it, Regras.parte(v, pessoas.size), 0.0) }
+    recado(partes(v, pessoas, p))
   }
   override fun perder(t: Tarefa) {
     val p = e.painel ?: return

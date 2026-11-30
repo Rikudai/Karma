@@ -76,8 +76,9 @@ class KarmaRepo(private val sb: SupabaseClient) {
     val convites = async { sb.postgrest.rpc("my_invites").decodeList<Convite>() }
     val enviados = async { tabela("group_invites").select(Columns.raw("id,group_id,email,status")) { filter { eq("status", "pendente") } }.decodeList<ConviteEnviado>() }
     val fotos = async { tabela("member_photos").select(Columns.raw("user_id,updated_at")).decodeList<VersaoFoto>() }
+    val rushes = async { tabela("bonus_rushes").select(Columns.raw("starts_at,ends_at")) { order("ends_at", Order.DESCENDING); limit(1) }.decodeList<Rush>() }
     Painel(eu, grupos.await(), membros.await(), perfis.await(), saldos.await(), listas.await(), tarefas.await(),
-      agendas.await(), titulos.await(), ganhos.await(), convites.await(), enviados.await(), fotos.await())
+      agendas.await(), titulos.await(), ganhos.await(), convites.await(), enviados.await(), fotos.await(), rushes.await())
   }
 
   suspend fun realizadas(): List<Realizada> =
@@ -127,7 +128,11 @@ class KarmaRepo(private val sb: SupabaseClient) {
       put("p_assignee", responsavel)
     }.decodeAs()
 
-  suspend fun concluir(tarefa: String): Conclusao = rpc("complete_task") { put("p_task", tarefa) }.decodeAs()
+  /** [pessoas] é quem fez a tarefa, e pode não incluir quem apertou o botão. */
+  suspend fun concluir(tarefa: String, pessoas: List<String>): Conclusao = rpc("complete_task_by") {
+    put("p_task", tarefa)
+    put("p_people", buildJsonArray { pessoas.forEach { add(it) } })
+  }.decodeAs()
   suspend fun cancelar(tarefa: String) { rpc("cancel_task") { put("p_task", tarefa) } }
 
   suspend fun perder(tarefa: String) { rpc("lose_task") { put("p_task", tarefa) } }
@@ -193,6 +198,7 @@ private val MENSAGENS = mapOf(
   "cancelamento_expirado" to "Tarefa com prazo só pode ser cancelada nos primeiros 10 minutos.",
   "titulo_bloqueado" to "Você ainda não desbloqueou este título.",
   "agenda_invalida" to "Confira os dias e horários: a janela precisa ter pelo menos 1 hora.",
+  "pessoas_invalidas" to "Alguém que você marcou não está mais no grupo. Marque de novo quem fez.",
   "responsavel_invalido" to "Essa pessoa não está mais no grupo.",
   "foto_invalida" to "Não foi possível usar essa foto. Tente outra.",
   "nao_autenticado" to "Sua sessão expirou. Entre de novo.",

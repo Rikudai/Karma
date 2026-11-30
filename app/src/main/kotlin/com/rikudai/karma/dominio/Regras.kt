@@ -10,6 +10,8 @@ import kotlin.math.floor
 /** Espelho das regras do servidor, só para desenhar. O servidor é quem decide (spec, seção 3). */
 object Regras {
   const val MAXIMO = 1500.0
+  /** Quanto as tarefas rendem durante o Bonus Rush. */
+  const val DOBRO = 2
 
   fun pontos(esforco: Int, duracao: Int, desagrado: Int): Int {
     val x = (2 * (esforco - 1) + 2 * (duracao - 1) + (desagrado - 1)) / 20.0

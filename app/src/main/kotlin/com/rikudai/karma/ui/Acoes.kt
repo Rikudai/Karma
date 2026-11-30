@@ -22,7 +22,7 @@ interface Acoes {
   fun renomearGrupo(id: String, nome: String, depois: () -> Unit = {})
   fun remover(grupo: String, pessoa: String)
 
-  fun concluir(t: Tarefa)
+  fun concluir(t: Tarefa, pessoas: List<String>)
   fun perder(t: Tarefa)
   fun cancelar(t: Tarefa)
   fun atribuir(t: Tarefa, pessoa: String?)

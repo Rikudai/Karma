@@ -18,6 +18,7 @@ enum class TipoAviso(val chave: String, val secao: String, val nome: String, val
   SO_MEUS("so_meus", "Prazos", "Só das que posso fazer", "Esconde os prazos das tarefas de outra pessoa.", false),
   KARMA("karma", "Você", "Mudança de categoria", "Quando o seu karma sobe ou desce de nível."),
   TITULO("titulo", "Você", "Títulos desbloqueados", "Quando você ganha uma medalha."),
+  RUSH("rush", "Você", "Bonus Rush", "Quando começam as horas de pontos em dobro."),
   CONVITE("convite", "Você", "Convites", "Quando chamam você para um grupo."),
   RESUMO_MANHA("resumo_manha", "Resumo do dia", "De manhã", "As tarefas abertas para começar o dia."),
   RESUMO_TARDE("resumo_tarde", "Resumo do dia", "À tardinha", "O que ainda falta antes da noite."),
@@ -46,6 +47,7 @@ fun tipoDe(a: Aviso): TipoAviso? = when (a.kind) {
   "prazo" -> if (a.silent) TipoAviso.ANDAMENTO else TipoAviso.PRAZO
   "categoria" -> TipoAviso.KARMA
   "titulo" -> TipoAviso.TITULO
+  "rush" -> TipoAviso.RUSH
   "convite" -> TipoAviso.CONVITE
   else -> null
 }

@@ -136,8 +136,21 @@ Desde a 0.4.0 [U] são 47 títulos em três níveis: 19 clássicos, 17 zoeiros e
 tem medalha própria, e o título em uso aparece ao lado do nome na lista de tarefas. Perder tarefa também pode dar título.
 
 ### 3.7.1 Divisão dos pontos [U]
-Tarefa sem responsável, ao ser concluída, divide o valor do momento por igual entre todos que estão no grupo, cortado no
-centavo. Só quem concluiu registra a realizada, abate 5% do negativo e conta o dia [C]. Com responsável, ganha quem conclui.
+Desde a 0.5.0, ao concluir o app pergunta quem fez: uma, várias ou todas as pessoas do grupo [U]. O valor do momento se
+divide por igual entre quem fez, cortado no centavo [U]. Cada uma registra a realizada, abate 5% do próprio negativo e conta o
+dia [U]. Quem aperta o botão não precisa estar entre quem fez [C]. O responsável já vem marcado; sem responsável, a pessoa
+precisa responder; sozinha no grupo, só confirma [C]. A 0.4.0 continua na regra dela: sem responsável, divide entre todos.
+
+### 3.7.2 Bonus Rush [U]
+Todo fim de semana há um período em que concluir vale o dobro [U], com duração sorteada [U] de 2 a 12 horas inteiras [C].
+Ele cai entre sábado às 8h e a meia-noite de domingo, no horário de São Paulo, igual para todos os grupos [C]. O servidor
+sorteia no primeiro minuto de sábado, e o horário é segredo até começar (RLS) [C]. Quem tem grupo recebe um aviso no início,
+que se desliga em Ajustes [C]. Vale a hora da conclusão, não a da criação. Dobra primeiro e divide depois. Perder não dobra [C].
+Se o servidor voltar no meio do fim de semana, sorteia dali em diante; com menos de 2 horas restantes, não há rush [C].
+
+Na tela [U]: abertura de menos de 2 s uma vez por rush, faixa com contagem, fundo com riscos e faíscas, borda de luz, cartões
+com contorno vivo e festa a cada conclusão. A agitação vem de movimento, sem clarões na tela inteira, e para com as animações
+do Android desligadas [C]. Só a aba Tarefas anima (`ui/Rush.kt`).
 
 ### 3.8 Tarefas agendadas e recorrentes [U]
 Exemplo: toda terça de manhã nasce "Tirar o lixo", que vale até as 23:59 daquele dia.
@@ -237,6 +250,7 @@ Migrações versionadas em `supabase/`.
 | `task_members` | quem estava no grupo na criação |
 | `completions` | caixa de realizadas, com cópia do título da tarefa |
 | `titles`, `user_titles` | catálogo e desbloqueios |
+| `bonus_rushes` | um Bonus Rush por fim de semana |
 | `device_tokens`, `notification_outbox` | aparelhos e fila de envio |
 
 **Segurança**

@@ -9,6 +9,7 @@ import android.graphics.Shader
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -24,6 +25,7 @@ import com.rikudai.karma.R
 import com.rikudai.karma.dominio.Categoria
 import com.rikudai.karma.dominio.Tipo
 import com.rikudai.karma.ui.CORES_AVISO
+import com.rikudai.karma.ui.CORES_RUSH
 import com.rikudai.karma.ui.Nivel
 import com.rikudai.karma.ui.icone
 import com.rikudai.karma.ui.iconeDoTitulo
@@ -64,6 +66,11 @@ class Figuras(private val context: Context) {
   fun resumo(q: Periodo) = desenhar {
     drawCircle(k.de(if (q == Periodo.MANHA) Categoria.AMADOR else Categoria.PREGUICOSO))
     noMeio(0.58f) { glifo(if (q == Periodo.MANHA) R.drawable.ui_resumo else R.drawable.titulo_galo, k.sobreTipo) }
+  }
+
+  fun rush() = desenhar {
+    drawRoundRect(Brush.linearGradient(CORES_RUSH), cornerRadius = CornerRadius(size.width * 0.32f))
+    noMeio(0.7f) { glifo(R.drawable.ui_raio, k.sobreTipo) }
   }
 
   fun redonda(b: Bitmap): Bitmap {
