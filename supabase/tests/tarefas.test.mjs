@@ -16,8 +16,8 @@ beforeEach(async () => {
 });
 afterEach(() => t.close());
 
-const criar = ({ u = ana, title = 'Lavar a louça', type = 'limpeza', e = 2, d = 3, un = 3, dl = null, now = T0 } = {}) =>
-  t.one('select private.create_task_at($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,null,null)', [u, lista, title, type, e, d, un, 'regras', dl, now]);
+const criar = ({ u = ana, title = 'Lavar a louça', type = 'limpeza', e = 2, d = 3, un = 3, dl = null, now = T0, dono = u } = {}) =>
+  t.one('select private.create_task_at($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,null,null,$11)', [u, lista, title, type, e, d, un, 'regras', dl, now, dono]);
 const concluir = (u, id, now = at(1)) => t.one('select private.complete_task_at($1,$2,$3)', [u, id, now]);
 const cancelar = (u, id, now) => t.one('select private.cancel_task_at($1,$2,$3)', [u, id, now]);
 const saldo = async (u) => { const [b] = await t.q('select positive, negative, category from karma_balances where user_id=$1', [u]); return [b.positive, b.negative, b.category]; };
@@ -134,7 +134,7 @@ test('Mestre da limpeza só na 11ª, uma vez, com aviso', async () => {
   assert.equal(await tem(beto, 'mestre_limpeza'), false);
 });
 test('cada tipo tem o seu título', async () => {
-  for (const { slug, type } of await t.q("select slug, type from titles where rule='tipo'")) {
+  for (const { slug, type } of await t.q("select slug, type from titles where rule='tipo' and threshold=11")) {
     await fez(beto, 10, { type }); await concluir(beto, await criar({ type }));
     assert.equal(await tem(beto, slug), true, slug);
   }

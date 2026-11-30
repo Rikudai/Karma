@@ -1,12 +1,14 @@
 package com.rikudai.karma.avisos
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -20,57 +22,79 @@ import androidx.work.WorkerParameters
 import com.rikudai.karma.MainActivity
 import com.rikudai.karma.R
 import com.rikudai.karma.dados.Aviso
+import com.rikudai.karma.dados.Fotos
+import com.rikudai.karma.dados.InfoTarefa
 import com.rikudai.karma.dados.KarmaRepo
+import com.rikudai.karma.dados.Painel
+import com.rikudai.karma.dados.Preferencias
 import com.rikudai.karma.dados.instante
 import com.rikudai.karma.dominio.Categoria
+import com.rikudai.karma.dominio.Tipo
 import com.rikudai.karma.dominio.tempoRestante
 import com.rikudai.karma.grafo
+import com.rikudai.karma.ui.CORES_DESTAQUE
+import com.rikudai.karma.ui.Nivel
+import com.rikudai.karma.ui.frase
 import io.github.jan.supabase.auth.status.SessionStatus
+import java.time.Duration
 import java.time.Instant
+import java.time.LocalTime
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /** Texto de um aviso. Separado do Android para ser testado. */
-data class TextoAviso(val titulo: String, val corpo: String)
+data class TextoAviso(val titulo: String, val corpo: String, val assunto: String)
+
+private fun Aviso.prazo() = texto("deadline_at").takeIf { it.isNotEmpty() }?.let { runCatching { instante(it) }.getOrNull() }
+private fun pts(n: String) = if (n == "1") "1 ponto" else "$n pontos"
 
 fun textoDe(a: Aviso, agora: Instant): TextoAviso? {
-  fun s(k: String) = (a.payload[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
-  fun prazo() = s("deadline_at").takeIf { it.isNotEmpty() }?.let { runCatching { instante(it) }.getOrNull() }
+  fun s(k: String) = a.texto(k)
+  fun linha(vararg partes: String?) = partes.filter { !it.isNullOrEmpty() }.joinToString(" · ")
+  val falta = a.prazo()?.let { tempoRestante(it, agora) }
   return when (a.kind) {
-    "tarefa_nova" -> TextoAviso((if (s("yours") == "true") "Nova tarefa para você: " else "Nova tarefa: ") + s("title"),
-      "${s("points")} pontos em ${s("group")}" + (prazo()?.let { ", " + tempoRestante(it, agora) } ?: ""))
-    "prazo" -> TextoAviso(s("title"), "Vale ${s("value")} pontos" + (prazo()?.let { ", " + tempoRestante(it, agora) } ?: ""))
-    "tarefa_concluida" -> TextoAviso("${s("by")} concluiu: ${s("title")}", "Ganhou ${s("awarded")} pontos")
-    "tarefa_atribuida" -> TextoAviso("${s("by")} deixou com você: ${s("title")}",
-      "Vale ${s("points")} pontos" + (prazo()?.let { ", " + tempoRestante(it, agora) } ?: ""))
-    "tarefa_perdida" -> TextoAviso(
-      if (s("by").isEmpty()) "Prazo perdido: ${s("title")}" else "${s("by")} marcou como perdida: ${s("title")}", 
-      when {
-        s("who").isEmpty() -> "Todos do grupo receberam"
-        s("mine") == "true" -> "Você recebeu"
-        else -> "${s("who")} recebeu"
-      } + " ${s("points")} de karma negativo")
-    "categoria" -> TextoAviso("Agora você é ${Categoria.de(s("to")).nome}", "Antes: ${Categoria.de(s("from")).nome}")
-    "titulo" -> TextoAviso("Título desbloqueado", s("name"))
-    "convite" -> TextoAviso("Convite para ${s("group")}", "${s("from")} chamou você. Abra o Karma para aceitar.")
+    "tarefa_nova" -> TextoAviso(s("title"), linha(pts(s("points")), falta, s("group")), if (s("yours") == "true") "Nova para você" else "Nova tarefa")
+    "prazo" -> TextoAviso(s("title"), linha("Agora vale ${pts(s("value"))}", falta), "Prazo correndo")
+    "tarefa_concluida" -> TextoAviso("${s("by")} concluiu", linha(s("title"), if (s("shared") == "true") "pontos divididos com você" else "+${pts(s("awarded"))}"), "Tarefa concluída")
+    "tarefa_atribuida" -> TextoAviso(s("title"), linha(pts(s("points")), falta), "${s("by")} deixou com você")
+    "tarefa_perdida" -> TextoAviso(s("title"), (if (s("by").isEmpty()) "O prazo acabou. " else "${s("by")} marcou como perdida. ") + when {
+      s("who").isEmpty() -> "Todos do grupo receberam"
+      s("mine") == "true" -> "Você recebeu"
+      else -> "${s("who")} recebeu"
+    } + " ${pts(s("points"))} de karma negativo.", "Tarefa perdida")
+    "categoria" -> {
+      val (de, para) = Categoria.de(s("from")) to Categoria.de(s("to"))
+      TextoAviso("Agora você é ${para.nome}", (if (para < de) "Subiu de ${de.nome}. " else "Caiu de ${de.nome}. ") + para.frase,
+        if (para < de) "Karma em alta" else "Karma em queda")
+    }
+    "titulo" -> TextoAviso(s("name"), "Use no seu perfil para todo mundo ver.", when (Nivel.de(s("tier"))) {
+      Nivel.LENDARIO -> "Título lendário desbloqueado"
+      Nivel.ZOEIRO -> "Título zoeiro desbloqueado"
+      Nivel.COMUM -> "Título desbloqueado"
+    })
+    "convite" -> TextoAviso(s("group"), "${s("from").ifEmpty { "Alguém" }} chamou você para dividir as tarefas.", "Convite para um grupo")
     else -> null
   }
 }
 
-class Avisos(private val context: Context, private val repo: KarmaRepo) {
+class Avisos(private val context: Context, private val repo: KarmaRepo, private val preferencias: Preferencias, private val fotos: Fotos) {
   private val prefs = context.getSharedPreferences("avisos", Context.MODE_PRIVATE)
   private val nm = NotificationManagerCompat.from(context)
+  private val figuras = Figuras(context)
 
   fun criarCanais() {
-    listOf("tarefas" to "Tarefas do grupo", "prazo" to "Prazos que soam", "karma" to "Karma e títulos", "convite" to "Convites")
-      .forEach { (id, nome) -> nm.createNotificationChannel(NotificationChannel(id, nome, NotificationManager.IMPORTANCE_HIGH)) }
-    nm.createNotificationChannel(NotificationChannel(SILENCIO, "Andamento e avisos sem som", NotificationManager.IMPORTANCE_LOW))
+    fun canal(id: String, nome: String, descricao: String, importancia: Int) = nm.createNotificationChannel(
+      NotificationChannel(id, nome, importancia).apply { description = descricao })
+    canal("tarefas", "Tarefas do grupo", "Novas, deixadas com você, concluídas e perdidas", NotificationManager.IMPORTANCE_HIGH)
+    canal("prazo", "Prazos com som", "Na metade, no último quarto e nos 30 minutos finais", NotificationManager.IMPORTANCE_HIGH)
+    canal("karma", "Karma e títulos", "Mudança de categoria e medalhas", NotificationManager.IMPORTANCE_HIGH)
+    canal("convite", "Convites", "Quando chamam você para um grupo", NotificationManager.IMPORTANCE_HIGH)
+    canal(RESUMO, "Resumo do dia", "As tarefas abertas, de manhã e à tardinha", NotificationManager.IMPORTANCE_DEFAULT)
+    canal(SILENCIO, "Andamento e avisos sem som", "Contagem dos prazos e o que chega no horário de silêncio", NotificationManager.IMPORTANCE_LOW)
   }
 
   /** Busca avisos novos e mostra. Devolve true se chegou algum, para a tela se atualizar. */
@@ -86,10 +110,17 @@ class Avisos(private val context: Context, private val repo: KarmaRepo) {
     }
     val novos = repo.avisos(prefs.getLong(chave, 0))
     if (novos.isEmpty() || repo.eu != eu) return false
-    val encerradas = novos.filter { it.kind == "tarefa_concluida" || it.kind == "tarefa_perdida" }.mapNotNull { it.tarefa }.toSet()
-    // De cada tarefa, só o andamento mais recente interessa.
-    val andamento = novos.filter { it.kind == "prazo" }.associateBy { it.tarefa }
-    novos.filter { it.kind != "prazo" || (andamento[it.tarefa] == it && it.tarefa !in encerradas) }.forEach(::mostrar)
+    val info = try {
+      repo.infoDe(novos.mapNotNull { it.tarefa }.distinct()).associateBy { it.id }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Throwable) {
+      emptyMap() // só enfeita: o aviso sai mesmo assim
+    }
+    if (repo.eu != eu) return false
+    // Uma tarefa que acabou sai da barra mesmo com o aviso de conclusão desligado.
+    novos.filter { it.kind == "tarefa_concluida" || it.kind == "tarefa_perdida" }.forEach { a -> a.tarefa?.let(::tirarDaBarra) }
+    paraMostrar(novos, preferencias.avisos, info, eu).forEach { mostrar(it, info[it.tarefa]) }
     prefs.edit().putLong(chave, novos.last().id).apply()
     return true
   }
@@ -97,15 +128,29 @@ class Avisos(private val context: Context, private val repo: KarmaRepo) {
   private fun permitido() = android.os.Build.VERSION.SDK_INT < 33 ||
     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-  fun tirarDaBarra(tarefa: String) = nm.cancel(tarefa, 1)
+  fun tirarDaBarra(tarefa: String) {
+    nm.cancel(tarefa, 1)
+    // Sem nenhuma tarefa, o cabeçalho do conjunto não fica sozinho na barra.
+    if (nm.activeNotifications.none { it.notification.group == CONJUNTO && it.tag != CONJUNTO && it.tag != tarefa }) nm.cancel(CONJUNTO, 1)
+  }
 
   fun limpar() = nm.cancelAll()
 
-  private fun mostrar(a: Aviso) {
-    val t = textoDe(a, Instant.now()) ?: return
-    if (!permitido()) return
-    val abrir = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java),
-      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+  private fun abrir(tarefa: String?) = PendingIntent.getActivity(context, tarefa.hashCode(),
+    Intent(context, MainActivity::class.java).setAction("abrir:${tarefa.orEmpty()}").putExtra(MainActivity.TAREFA, tarefa),
+    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+  private fun base(canal: String, t: TextoAviso) = NotificationCompat.Builder(context, canal)
+    .setSmallIcon(R.drawable.ic_aviso)
+    .setSubText(t.assunto)
+    .setContentTitle(t.titulo)
+    .setContentText(t.corpo)
+    .setStyle(NotificationCompat.BigTextStyle().bigText(t.corpo))
+    .setAutoCancel(true)
+    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+
+  fun montar(a: Aviso, i: InfoTarefa?, agora: Instant = Instant.now()): Notification? {
+    val t = textoDe(a, agora) ?: return null
     val canal = when {
       a.silent -> SILENCIO
       a.kind == "prazo" -> "prazo"
@@ -113,26 +158,86 @@ class Avisos(private val context: Context, private val repo: KarmaRepo) {
       a.kind == "categoria" || a.kind == "titulo" -> "karma"
       else -> "tarefas"
     }
-    val n = NotificationCompat.Builder(context, canal)
-      .setSmallIcon(R.drawable.ic_aviso)
-      .setContentTitle(t.titulo)
-      .setContentText(t.corpo)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(t.corpo))
-      .setContentIntent(abrir)
-      .setAutoCancel(true)
-      .setSilent(a.silent)
-      .build()
+    val tipo = Tipo.de(i?.type)
+    val b = base(canal, t).setSilent(a.silent).setContentIntent(abrir(a.tarefa.takeIf { a.kind in ABRE_TAREFA }))
+      .setCategory(when (a.kind) {
+        "prazo" -> NotificationCompat.CATEGORY_REMINDER
+        "convite" -> NotificationCompat.CATEGORY_SOCIAL
+        else -> NotificationCompat.CATEGORY_STATUS
+      })
+      .setColor((when {
+        a.kind == "categoria" -> CORES_DESTAQUE.de(Categoria.de(a.texto("to")))
+        a.kind == "tarefa_perdida" -> CORES_DESTAQUE.negativo
+        i != null -> CORES_DESTAQUE.de(tipo)
+        else -> CORES_DESTAQUE.positivo
+      }).toArgb())
+    when (a.kind) {
+      "categoria" -> b.setLargeIcon(figuras.rosto(Categoria.de(a.texto("to"))))
+      "titulo" -> b.setLargeIcon(figuras.medalha(a.texto("slug"), Nivel.de(a.texto("tier"))))
+      "tarefa_concluida" -> b.setLargeIcon(i?.fechou?.let(fotos::guardada)?.let(figuras::redonda) ?: i?.let { figuras.selo(tipo) })
+      else -> if (i != null) b.setLargeIcon(figuras.selo(tipo))
+    }
+    if (a.tarefa != null) b.setGroup(CONJUNTO).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+    val prazo = a.prazo()
+    if (a.kind == "prazo" && prazo != null && prazo.isAfter(agora)) {
+      val valor = a.texto("value").toIntOrNull()
+      if (i != null && valor != null) b.setProgress(i.points, valor.coerceIn(0, i.points), false)
+      // O relógio do Android conta sozinho até zerar, e a notificação some no fim.
+      val falta = Duration.between(agora, prazo)
+      if (falta < Duration.ofHours(24)) b.setWhen(prazo.toEpochMilli()).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+      b.setTimeoutAfter(falta.toMillis())
+    }
+    return b.build()
+  }
+
+  private fun mostrar(a: Aviso, i: InfoTarefa?) {
+    val n = montar(a, i) ?: return
     // Mesma tarefa, mesma notificação: o andamento atualiza em vez de empilhar.
-    try {
-      nm.notify(a.tarefa ?: "aviso-${a.id}", 1, n)
+    notificar(a.tarefa ?: "aviso-${a.id}", n)
+    if (a.tarefa != null) notificar(CONJUNTO, NotificationCompat.Builder(context, SILENCIO).setSmallIcon(R.drawable.ic_aviso)
+      .setColor(CORES_DESTAQUE.positivo.toArgb()).setSubText("Tarefas").setGroup(CONJUNTO).setGroupSummary(true)
+      .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN).setContentIntent(abrir(null)).setAutoCancel(true).build())
+  }
+
+  fun mostrarResumo(t: TextoResumo, q: Periodo, p: Painel): Boolean {
+    val eu = p.perfil(p.eu)
+    val calado = eu != null && emSilencio(eu.silencioDe, eu.silencioAte, LocalTime.now())
+    return notificar("resumo", montarResumo(t, q, calado))
+  }
+
+  fun montarResumo(t: TextoResumo, q: Periodo, calado: Boolean): Notification =
+    base(if (calado) SILENCIO else RESUMO, TextoAviso(t.titulo, t.corpo, if (q == Periodo.MANHA) "Resumo da manhã" else "Resumo da tardinha"))
+      .setStyle(if (t.linhas.isEmpty()) NotificationCompat.BigTextStyle().bigText(t.corpo)
+        else NotificationCompat.InboxStyle().setSummaryText(t.corpo).also { s -> t.linhas.forEach(s::addLine) })
+      .setLargeIcon(figuras.resumo(q))
+      .setColor(CORES_DESTAQUE.de(if (q == Periodo.MANHA) Categoria.AMADOR else Categoria.PREGUICOSO).toArgb())
+      .setCategory(NotificationCompat.CATEGORY_REMINDER)
+      .setSilent(calado)
+      .setContentIntent(abrir(null))
+      .build()
+
+  private fun notificar(tag: String, n: Notification): Boolean {
+    if (!permitido()) return false
+    return try {
+      nm.notify(tag, 1, n)
+      true
     } catch (_: SecurityException) {
-      // A permissão foi retirada entre a checagem e o envio.
+      false // A permissão foi retirada entre a checagem e o envio.
     }
   }
 
   companion object {
+    const val CONJUNTO = "karma-tarefas"
     private const val SILENCIO = "silencio"
+    private const val RESUMO = "resumo"
+    private val ABRE_TAREFA = setOf("tarefa_nova", "tarefa_atribuida", "prazo")
     private val trava = Mutex()
+
+    fun emSilencio(de: String, ate: String, agora: LocalTime): Boolean {
+      val a = runCatching { LocalTime.parse(de) }.getOrNull() ?: return false
+      val b = runCatching { LocalTime.parse(ate) }.getOrNull() ?: return false
+      return if (a == b) false else if (a < b) agora >= a && agora < b else agora >= a || agora < b
+    }
   }
 }
 

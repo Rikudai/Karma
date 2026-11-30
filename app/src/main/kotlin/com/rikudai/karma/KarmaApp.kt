@@ -5,6 +5,8 @@ import android.content.Context
 import androidx.work.Configuration
 import com.rikudai.karma.avisos.Avisos
 import com.rikudai.karma.avisos.AvisosWorker
+import com.rikudai.karma.avisos.Resumo
+import com.rikudai.karma.dados.Atualizador
 import com.rikudai.karma.dados.Cache
 import com.rikudai.karma.dados.Fotos
 import com.rikudai.karma.dados.KarmaRepo
@@ -44,7 +46,8 @@ class Grafo(context: Context) {
   val gemma = Gemma(context, modelo)
   val nano = Nano()
   val avaliador = AvaliadorEmOrdem(listOf(nano, gemma))
-  val avisos = Avisos(context, repo)
+  val avisos = Avisos(context, repo, preferencias, fotos)
+  val atualizador = Atualizador(context)
 }
 
 class KarmaApp : Application(), Configuration.Provider {
@@ -55,6 +58,7 @@ class KarmaApp : Application(), Configuration.Provider {
     super.onCreate()
     grafo.avisos.criarCanais()
     AvisosWorker.agendar(this)
+    Resumo.agendar(this)
   }
 }
 

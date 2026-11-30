@@ -2,9 +2,17 @@ package com.rikudai.karma.ui
 
 import android.app.Application
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.rikudai.karma.BuildConfig
+import com.rikudai.karma.avisos.EscolhasAviso
+import com.rikudai.karma.avisos.Periodo
+import com.rikudai.karma.avisos.Resumo
+import com.rikudai.karma.avisos.TipoAviso
+import com.rikudai.karma.dados.Atualizacao
+import com.rikudai.karma.dados.Atualizador
 import com.rikudai.karma.dados.Conclusao
 import com.rikudai.karma.dados.CredencialGoogle
 import com.rikudai.karma.dados.Evento
@@ -15,19 +23,24 @@ import com.rikudai.karma.dados.Proxima
 import com.rikudai.karma.dados.Realizada
 import com.rikudai.karma.dados.Repeticao
 import com.rikudai.karma.dados.Tarefa
+import com.rikudai.karma.dados.Versao
 import com.rikudai.karma.dados.mensagemDe
 import com.rikudai.karma.dados.semInternet
+import com.rikudai.karma.dominio.Regras
 import com.rikudai.karma.dominio.comSinal
+import com.rikudai.karma.dominio.decimal
 import com.rikudai.karma.grafo
 import com.rikudai.karma.ia.Avaliacao
 import com.rikudai.karma.ia.EstadoModelo
 import com.rikudai.karma.ia.EstadoNano
 import io.github.jan.supabase.auth.status.SessionStatus
 import java.time.Instant
+import java.time.LocalTime
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +48,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class Sessao { ABRINDO, FORA, DENTRO }
 
@@ -55,9 +69,13 @@ data class Estado(
   val convidarIa: Boolean = false,
   val grupoPadrao: String? = null,
   val fotos: Map<String, ImageBitmap> = emptyMap(),
+  val avisos: EscolhasAviso = EscolhasAviso(),
+  /** Tarefa tocada em uma notificação. */
+  val abrirTarefa: String? = null,
+  val novidades: List<Novidade> = emptyList(),
 ) {
   /** Só convida quando há algo que a pessoa pode ligar agora e nenhuma IA está pronta ou a caminho. */
-  val pedirIa: Boolean get() = iaLida && convidarIa && nano != EstadoNano.PRONTO && nano != EstadoNano.BAIXANDO &&
+  val pedirIa: Boolean get() = iaLida && convidarIa && novidades.isEmpty() && nano != EstadoNano.PRONTO && nano != EstadoNano.BAIXANDO &&
     modelo != EstadoModelo.Pronto && modelo !is EstadoModelo.Baixando && modelo != EstadoModelo.Conferindo &&
     (nano == EstadoNano.BAIXAVEL || modelo == EstadoModelo.Ausente || modelo == EstadoModelo.Falhou)
 
@@ -70,10 +88,24 @@ class AppVM(app: Application) : AndroidViewModel(app), Acoes {
   private val _estado = MutableStateFlow(Estado())
   val estado = _estado.asStateFlow()
   private var tentouFotoGoogle = false
+  private var tarefaPedida: String? = null
+  private var novidades = novidadesNaAbertura()
+
+  private val _atualizacao = MutableStateFlow<Atualizacao?>(null)
+  /** Vale também na tela de entrada, por isso fica fora do Estado da conta. */
+  val atualizacao = _atualizacao.asStateFlow()
+  private var baixa: Job? = null
+  private var ultimaProcura = 0L
+  private var adiada: String? = null
   private val _recados = Channel<String>(Channel.BUFFERED)
   val recados = _recados.receiveAsFlow()
 
   init {
+    viewModelScope.launch {
+      Atualizador.resultado.collect { r ->
+        if (r != null) _atualizacao.update { a -> a?.let { Atualizacao.Falhou(it.versao, r) } }
+      }
+    }
     viewModelScope.launch {
       g.repo.sessao.collect { s ->
         when (s) {
@@ -99,7 +131,113 @@ class AppVM(app: Application) : AndroidViewModel(app), Acoes {
   }
 
   private fun dentro(eu: String?, p: Painel?) = Estado(sessao = Sessao.DENTRO, painel = p,
-    grupoPadrao = eu?.let(g.preferencias::grupoPadrao), convidarIa = g.preferencias.convidarIa)
+    grupoPadrao = eu?.let(g.preferencias::grupoPadrao), convidarIa = g.preferencias.convidarIa,
+    avisos = g.preferencias.avisos, abrirTarefa = tarefaPedida, novidades = novidades)
+
+  /** Quem instala pela primeira vez não precisa de um resumo do que mudou. */
+  private fun novidadesNaAbertura(): List<Novidade> {
+    val vista = g.preferencias.versaoVista
+    if (vista >= BuildConfig.VERSION_CODE) return emptyList()
+    val app = getApplication<Application>()
+    val i = app.packageManager.getPackageInfo(app.packageName, 0)
+    val lista = if (vista == 0 && i.firstInstallTime == i.lastUpdateTime) emptyList() else novidadesDesde(vista)
+    if (lista.isEmpty()) g.preferencias.versaoVista = BuildConfig.VERSION_CODE
+    return lista
+  }
+  override fun fecharNovidades() {
+    g.preferencias.versaoVista = BuildConfig.VERSION_CODE
+    novidades = emptyList()
+    _estado.update { it.copy(novidades = emptyList()) }
+  }
+
+  fun abrirTarefa(id: String) {
+    tarefaPedida = id
+    _estado.update { it.copy(abrirTarefa = id) }
+    // A tarefa pode ser mais nova que a última leitura.
+    viewModelScope.launch { atualizar() }
+  }
+  override fun tarefaAberta() {
+    tarefaPedida = null
+    _estado.update { it.copy(abrirTarefa = null) }
+  }
+
+  override fun definirAviso(t: TipoAviso, ligado: Boolean) {
+    g.preferencias.definirAviso(t, ligado)
+    avisosMudaram()
+  }
+  override fun definirHora(q: Periodo, hora: LocalTime) {
+    g.preferencias.definirHora(q, hora)
+    avisosMudaram()
+  }
+  private fun avisosMudaram() {
+    val e = g.preferencias.avisos
+    _estado.update { it.copy(avisos = e) }
+    Resumo.agendar(getApplication(), e)
+  }
+
+  /** Ao abrir ou voltar ao app, no máximo a cada 15 minutos. Sem rede, fica para a próxima. */
+  fun conferirVersao() {
+    if (!BuildConfig.ATUALIZA) return
+    val a = _atualizacao.value
+    if (a is Atualizacao.Permitir && g.atualizador.podeInstalar()) _atualizacao.value = Atualizacao.Disponivel(a.versao)
+    if (a != null || SystemClock.elapsedRealtime() - ultimaProcura < 15 * 60_000 && ultimaProcura > 0) return
+    ultimaProcura = SystemClock.elapsedRealtime()
+    lancar {
+      try {
+        oferecer(g.atualizador.procurar()?.takeIf { it.numero != adiada })
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Throwable) {
+        ultimaProcura = 0
+      }
+    }
+  }
+  private fun oferecer(v: Versao?) {
+    if (v != null && _atualizacao.value == null) _atualizacao.value = Atualizacao.Disponivel(v)
+  }
+  override fun procurarAtualizacao() = lancar {
+    try {
+      val v = g.atualizador.procurar()
+      if (v == null) _recados.send("Você já tem a versão mais nova.") else oferecer(v)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Throwable) {
+      _recados.send(if (semInternet(e)) "Não foi possível falar com o GitHub agora." else "Não foi possível procurar a atualização.")
+    }
+  }
+
+  fun atualizarApp() {
+    val v = _atualizacao.value?.versao ?: return
+    if (baixa?.isActive == true) return
+    Atualizador.resultado.value = null
+    if (!g.atualizador.podeInstalar()) {
+      _atualizacao.value = Atualizacao.Permitir(v)
+      return
+    }
+    _atualizacao.value = Atualizacao.Baixando(v, 0)
+    baixa = viewModelScope.launch {
+      try {
+        val apk = g.atualizador.baixar(v) { p -> _atualizacao.update { if (it is Atualizacao.Baixando) Atualizacao.Baixando(v, p) else it } }
+        if (!withContext(Dispatchers.IO) { g.atualizador.confere(apk) }) {
+          apk.delete()
+          _atualizacao.value = Atualizacao.Falhou(v, "O arquivo não é uma versão mais nova e assinada deste app. Nada foi instalado.")
+          return@launch
+        }
+        _atualizacao.value = Atualizacao.Instalando(v)
+        g.atualizador.instalar(apk)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (_: Throwable) {
+        _atualizacao.value = Atualizacao.Falhou(v, "Não foi possível baixar e conferir a atualização. Nada foi instalado.")
+      }
+    }
+  }
+  fun permissaoDeInstalar() = g.atualizador.telaDePermissao()
+  fun adiarAtualizacao() {
+    baixa?.cancel()
+    adiada = _atualizacao.value?.versao?.numero
+    _atualizacao.value = null
+  }
 
   /** Ao abrir: descobre as IAs do aparelho, para poder convidar a ligá-las, e mostra as fotos já guardadas. */
   private fun prepararEntrada() {
@@ -128,6 +266,7 @@ class AppVM(app: Application) : AndroidViewModel(app), Acoes {
     g.cache.limpar()
     g.avisos.limpar()
     tentouFotoGoogle = false
+    tarefaPedida = null
     _estado.value = Estado(sessao = Sessao.FORA)
   }
 
@@ -213,6 +352,7 @@ class AppVM(app: Application) : AndroidViewModel(app), Acoes {
   override fun recusar(id: String) = agir { g.repo.recusar(id) }
   override fun sairDoGrupo(id: String) = agir { g.repo.sairDoGrupo(id) }
   override fun excluirGrupo(id: String) = agir { g.repo.excluirGrupo(id) }
+  override fun renomearGrupo(id: String, nome: String, depois: () -> Unit) = agir(depois) { g.repo.renomearGrupo(id, nome) }
   override fun remover(grupo: String, pessoa: String) = agir { g.repo.remover(grupo, pessoa) }
 
   override fun concluir(t: Tarefa) = agir {
@@ -254,7 +394,7 @@ class AppVM(app: Application) : AndroidViewModel(app), Acoes {
   override fun excluirAgenda(id: String, grupo: String) = agir { g.repo.excluirAgenda(id); lerProximas(grupo) }
 
   override fun usarTitulo(slug: String?, alt: Boolean) = agir { g.repo.usarTitulo(slug, alt) }
-  override fun salvarPerfil(nome: String, tz: String, de: String, ate: String) = agir {
+  override fun salvarPerfil(nome: String, tz: String, de: String, ate: String, depois: () -> Unit) = agir(depois) {
     g.repo.salvarPerfil(nome, tz, de, ate)
     _recados.send("Perfil salvo.")
   }
@@ -361,8 +501,11 @@ class AppVM(app: Application) : AndroidViewModel(app), Acoes {
   }
 
   private fun recadoDe(c: Conclusao, antes: String?): String = buildString {
-    append("+${c.awarded} pontos. Saldo ${comSinal(c.positive - c.negative)}.")
+    if (c.pessoas > 1) append("${pontos(c.total)} divididos: ${decimal(Regras.parte(c.total, c.pessoas))} para cada pessoa. Saldo ${comSinal(c.positive - c.negative)}.")
+    else append("+${pontos(c.awarded)}. Saldo ${comSinal(c.positive - c.negative)}.")
     if (antes != null && antes != c.category) append(" Agora você é ${com.rikudai.karma.dominio.Categoria.de(c.category).nome}!")
-    if (c.titulos.isNotEmpty()) append(" Título novo desbloqueado!")
+    val ganhos = c.titulos.mapNotNull { s -> _estado.value.painel?.titulos?.firstOrNull { it.slug == s }?.name }
+    if (ganhos.size == 1) append(" Título novo: ${ganhos.first()}!")
+    else if (c.titulos.isNotEmpty()) append(" Títulos novos desbloqueados!")
   }
 }

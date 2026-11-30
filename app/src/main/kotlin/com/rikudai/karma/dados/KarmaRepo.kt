@@ -71,7 +71,7 @@ class KarmaRepo(private val sb: SupabaseClient) {
     val listas = async { tabela("task_lists").select(Columns.raw("id,group_id,name")) { order("created_at", Order.ASCENDING) }.decodeList<Lista>() }
     val tarefas = async { tabela("tasks").select(Columns.raw(Tarefa.COLUNAS)) { filter { eq("status", "aberta") } }.decodeList<Tarefa>() }
     val agendas = async { tabela("task_schedules").select(Columns.raw(Agenda.COLUNAS)) { order("created_at", Order.ASCENDING) }.decodeList<Agenda>() }
-    val titulos = async { tabela("titles").select(Columns.raw("slug,name,name_alt,rule,type,threshold,sort")) { order("sort", Order.ASCENDING) }.decodeList<Titulo>() }
+    val titulos = async { tabela("titles").select(Columns.raw("slug,name,name_alt,rule,type,threshold,sort,tier,hint")) { order("sort", Order.ASCENDING) }.decodeList<Titulo>() }
     val ganhos = async { tabela("user_titles").select(Columns.raw("user_id,slug")).decodeList<TituloGanho>() }
     val convites = async { sb.postgrest.rpc("my_invites").decodeList<Convite>() }
     val enviados = async { tabela("group_invites").select(Columns.raw("id,group_id,email,status")) { filter { eq("status", "pendente") } }.decodeList<ConviteEnviado>() }
@@ -105,6 +105,9 @@ class KarmaRepo(private val sb: SupabaseClient) {
       limit(if (depois == null) 1 else 100)
     }.decodeList()
 
+  suspend fun infoDe(tarefas: List<String>): List<InfoTarefa> = if (tarefas.isEmpty()) emptyList() else
+    tabela("tasks").select(Columns.raw(InfoTarefa.COLUNAS)) { filter { isIn("id", tarefas) } }.decodeList()
+
   suspend fun criarGrupo(nome: String): String = rpc("create_group") { put("p_name", nome) }.decodeAs()
   suspend fun criarLista(grupo: String, nome: String): String =
     rpc("create_list") { put("p_group", grupo); put("p_name", nome) }.decodeAs()
@@ -113,6 +116,7 @@ class KarmaRepo(private val sb: SupabaseClient) {
   suspend fun recusar(convite: String) { rpc("decline_invite") { put("p_invite", convite) } }
   suspend fun sairDoGrupo(grupo: String) { rpc("leave_group") { put("p_group", grupo) } }
   suspend fun remover(grupo: String, pessoa: String) { rpc("remove_member") { put("p_group", grupo); put("p_user", pessoa) } }
+  suspend fun renomearGrupo(grupo: String, nome: String) { rpc("rename_group") { put("p_group", grupo); put("p_name", nome) } }
   suspend fun excluirGrupo(grupo: String) { rpc("delete_group") { put("p_group", grupo) } }
 
   suspend fun criarTarefa(lista: String, titulo: String, a: Avaliacao, prazo: Instant?, responsavel: String? = null): String =

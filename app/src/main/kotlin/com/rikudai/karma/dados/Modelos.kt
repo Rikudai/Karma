@@ -135,9 +135,11 @@ data class Titulo(
   val type: String? = null,
   val threshold: Int,
   val sort: Int,
+  @SerialName("tier") val nivel: String = "comum",
+  @SerialName("hint") val dica: String? = null,
 ) {
   fun nome(alt: Boolean) = if (alt) alternativo ?: name else name
-  val condicao get() = when (rule) {
+  val condicao get() = dica ?: when (rule) {
     "tipo" -> "$threshold tarefas de ${Tipo.de(type).nome.lowercase()}"
     "primeira" -> "Primeira tarefa concluída"
     "total" -> "$threshold tarefas concluídas"
@@ -188,6 +190,9 @@ data class Conclusao(
   val negative: Double,
   val category: String,
   @SerialName("new_titles") val titulos: List<String> = emptyList(),
+  /** Valor inteiro da tarefa e entre quantas pessoas foi dividido. */
+  val total: Int = 0,
+  @SerialName("people") val pessoas: Int = 1,
 )
 
 /** Só a data: a imagem é baixada quando muda (ver Fotos). */
@@ -196,6 +201,20 @@ data class VersaoFoto(@SerialName("user_id") val pessoa: String, @SerialName("up
 
 @Serializable
 data class Foto(@SerialName("user_id") val pessoa: String, val jpeg: String, @SerialName("updated_at") val em: String)
+
+/** O que a notificação precisa saber da tarefa. */
+@Serializable
+data class InfoTarefa(
+  val id: String,
+  val type: String,
+  @SerialName("group_id") val grupo: String,
+  val points: Int,
+  @SerialName("created_by") val criador: String? = null,
+  @SerialName("closed_by") val fechou: String? = null,
+  @SerialName("assignee_id") val responsavel: String? = null,
+) {
+  companion object { const val COLUNAS = "id,type,group_id,points,created_by,closed_by,assignee_id" }
+}
 
 /** Tudo que as telas principais precisam. Também é o que fica em cache para ver sem internet. */
 @Serializable
@@ -219,6 +238,8 @@ data class Painel(
   fun nomeTitulo(p: Perfil?) = p?.titulo?.let { s -> titulos.firstOrNull { it.slug == s }?.nome(p.tituloAlt) }
   fun membrosDe(grupo: String) = membros.filter { it.grupo == grupo }.mapNotNull { perfil(it.pessoa) }
     .sortedWith(compareBy({ it.id != eu }, { it.name }))
+  /** Entre quantas pessoas os pontos da tarefa se dividem: sem responsável, o grupo todo. */
+  fun divide(t: Tarefa) = if (perfil(t.responsavel) != null) 1 else membrosDe(t.grupo).size.coerceAtLeast(1)
   fun abertas(grupo: String) = tarefas.filter { it.grupo == grupo }
     .sortedWith(compareBy(nullsLast<Instant>()) { it.prazo })
 }

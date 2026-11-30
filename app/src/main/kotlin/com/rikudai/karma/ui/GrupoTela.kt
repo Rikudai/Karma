@@ -30,9 +30,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.rikudai.karma.R
 import com.rikudai.karma.dados.Agenda
 import com.rikudai.karma.dados.Grupo
 import com.rikudai.karma.dados.Painel
@@ -123,12 +125,20 @@ fun AgendaDoGrupo(p: Painel, g: Grupo, proximas: List<Proxima>?, ocupado: Boolea
 }
 
 @Composable
-fun Pessoas(p: Painel, g: Grupo, ocupado: Boolean, convidar: (String, () -> Unit) -> Unit, remover: (String) -> Unit, sair: () -> Unit, excluir: () -> Unit) {
+fun Pessoas(p: Painel, g: Grupo, ocupado: Boolean, convidar: (String, () -> Unit) -> Unit, remover: (String) -> Unit, sair: () -> Unit, excluir: () -> Unit,
+  renomear: (String, () -> Unit) -> Unit = { _, _ -> }) {
   val dono = g.dono == p.eu
   var convidando by rememberSaveable { mutableStateOf(false) }
   var fim by rememberSaveable { mutableStateOf(false) }
+  var nomeando by rememberSaveable { mutableStateOf(false) }
   var aRemover by remember { mutableStateOf<String?>(null) }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = margens, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    item(key = "nome") {
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(g.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        if (dono) IconButton({ nomeando = true }, enabled = !ocupado) { Icon(painterResource(R.drawable.ui_editar), "Mudar o nome do grupo") }
+      }
+    }
     items(p.membrosDe(g.id), key = { it.id }) { m ->
       Pessoa(m, p.saldo(m.id), p.nomeTitulo(m)) {
         if (dono && m.id != p.eu) TextButton({ aRemover = m.id }, enabled = !ocupado) { Text("Remover") }
@@ -143,6 +153,7 @@ fun Pessoas(p: Painel, g: Grupo, ocupado: Boolean, convidar: (String, () -> Unit
     item { TextButton({ fim = true }, enabled = !ocupado) { Text(if (dono) "Excluir grupo" else "Sair do grupo") } }
   }
   if (convidando) PedirTexto("Convidar", "E-mail da pessoa", "Convidar", { convidando = false }, email = true, ocupado = ocupado) { convidar(it) { convidando = false } }
+  if (nomeando) PedirTexto("Nome do grupo", "Nome", "Salvar", { nomeando = false }, ocupado = ocupado, inicial = g.name) { renomear(it) { nomeando = false } }
   aRemover?.let { id ->
     Confirmar("Remover do grupo?", "${p.perfil(id)?.name ?: "A pessoa"} deixa de ver as listas.", "Remover", { aRemover = null }) { remover(id) }
   }

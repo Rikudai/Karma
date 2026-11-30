@@ -1,10 +1,13 @@
 package com.rikudai.karma.ui
 
 import android.net.Uri
+import com.rikudai.karma.avisos.Periodo
+import com.rikudai.karma.avisos.TipoAviso
 import com.rikudai.karma.dados.Repeticao
 import com.rikudai.karma.dados.Tarefa
 import com.rikudai.karma.ia.Avaliacao
 import java.time.Instant
+import java.time.LocalTime
 
 /** Tudo que as telas pedem. O app usa o AppVM; a demonstração do Android Studio usa dados em memória. */
 interface Acoes {
@@ -16,6 +19,7 @@ interface Acoes {
   fun recusar(id: String)
   fun sairDoGrupo(id: String)
   fun excluirGrupo(id: String)
+  fun renomearGrupo(id: String, nome: String, depois: () -> Unit = {})
   fun remover(grupo: String, pessoa: String)
 
   fun concluir(t: Tarefa)
@@ -31,7 +35,12 @@ interface Acoes {
   fun carregarProximas(grupo: String)
 
   fun usarTitulo(slug: String?, alt: Boolean)
-  fun salvarPerfil(nome: String, tz: String, de: String, ate: String)
+  fun salvarPerfil(nome: String, tz: String, de: String, ate: String, depois: () -> Unit = {})
+  fun definirAviso(t: TipoAviso, ligado: Boolean)
+  fun definirHora(q: Periodo, hora: LocalTime)
+  fun procurarAtualizacao()
+  fun tarefaAberta()
+  fun fecharNovidades()
   fun trocarFoto(uri: Uri)
   fun tirarFoto()
   fun carregarRealizadas()

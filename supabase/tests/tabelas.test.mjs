@@ -5,7 +5,7 @@ let db; before(async () => { db = await startDb(); }); after(() => db.stop());
 
 test('aplica migrações e trava valores inválidos', async () => {
   const t = await db.fresh();
-  assert.equal(await t.one('select count(*) from titles'), 20);
+  assert.equal(await t.one('select count(*) from titles'), 47);
   const u = await t.newUser('a@x.com');
   await t.q("insert into profiles(id,name,email) values($1,'A','a@x.com') on conflict do nothing", [u]);
   await t.q('insert into karma_balances(user_id,last_day) values($1,current_date) on conflict do nothing', [u]);

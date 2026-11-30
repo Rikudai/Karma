@@ -166,7 +166,8 @@ class InterfaceTest {
     tela.onNodeWithText("Pessoas").performClick()
     tela.onNodeWithText("Excluir grupo").performScrollTo().performClick()
     noDialogo("Excluir").performClick()
-    tela.onNodeWithText("Família Souza").assertIsDisplayed()
+    tela.onNodeWithText("Nossa casa").assertDoesNotExist()
+    tela.onAllNodes(hasText("Família Souza")).onFirst().assertIsDisplayed()
   }
 
   @Test fun semGrupoMostraConviteECriacao() {
@@ -243,6 +244,7 @@ class InterfaceTest {
 
   @Test fun atribuirPeloCirculoMostraAFotoNaTarefa() {
     principal()
+    rolarAte("Concluir: Organizar a despensa")
     rolarAte("Escolher quem faz: Compras do mês")
     tela.onNodeWithContentDescription("Escolher quem faz: Compras do mês").performClick()
     foto("app-atribuir")
@@ -462,14 +464,16 @@ class InterfaceTest {
   private fun aviso(kind: String, json: String) = textoDe(Aviso(1, kind, "t", Json.parseToJsonElement(json).jsonObject), Instant.now())!!
 
   @Test fun textosDosAvisosNovos() {
-    assertEquals("Nova tarefa para você: Louça", aviso("tarefa_nova", """{"title":"Louça","points":20,"group":"Casa","deadline_at":null,"yours":true}""").titulo)
-    assertEquals("Nova tarefa: Louça", aviso("tarefa_nova", """{"title":"Louça","points":20,"group":"Casa"}""").titulo)
-    assertEquals("Ana deixou com você: Louça", aviso("tarefa_atribuida", """{"by":"Ana","title":"Louça","points":20,"deadline_at":null}""").titulo)
-    assertEquals("Vale 20 pontos", aviso("tarefa_atribuida", """{"by":"Ana","title":"Louça","points":20,"deadline_at":null}""").corpo)
-    assertEquals("Ana marcou como perdida: Louça", aviso("tarefa_perdida", """{"by":"Ana","title":"Louça","points":20}""").titulo)
-    assertEquals("Todos do grupo receberam 20 de karma negativo", aviso("tarefa_perdida", """{"by":null,"who":null,"mine":true,"title":"Louça","points":20}""").corpo)
-    assertEquals("Você recebeu 20 de karma negativo", aviso("tarefa_perdida", """{"by":null,"who":"Beto","mine":true,"title":"Louça","points":20}""").corpo)
-    assertEquals("Beto recebeu 20 de karma negativo", aviso("tarefa_perdida", """{"by":"Ana","who":"Beto","mine":false,"title":"Louça","points":20}""").corpo)
-    assertEquals("Prazo perdido: Louça", aviso("tarefa_perdida", """{"by":null,"title":"Louça","points":20}""").titulo)
+    fun t(k: String, j: String) = aviso(k, j).let { listOf(it.assunto, it.titulo, it.corpo) }
+    assertEquals(listOf("Nova para você", "Louça", "20 pontos · Casa"), t("tarefa_nova", """{"title":"Louça","points":20,"group":"Casa","deadline_at":null,"yours":true}"""))
+    assertEquals(listOf("Nova tarefa", "Louça", "20 pontos · Casa"), t("tarefa_nova", """{"title":"Louça","points":20,"group":"Casa"}"""))
+    assertEquals(listOf("Ana deixou com você", "Louça", "1 ponto"), t("tarefa_atribuida", """{"by":"Ana","title":"Louça","points":1,"deadline_at":null}"""))
+    assertEquals(listOf("Tarefa concluída", "Ana concluiu", "Louça · +20 pontos"), t("tarefa_concluida", """{"by":"Ana","title":"Louça","awarded":20}"""))
+    fun perda(j: String) = t("tarefa_perdida", j)[2]
+    assertEquals("Ana marcou como perdida. Todos do grupo receberam 20 pontos de karma negativo.", perda("""{"by":"Ana","title":"Louça","points":20}"""))
+    assertEquals("O prazo acabou. Todos do grupo receberam 20 pontos de karma negativo.", perda("""{"by":null,"who":null,"mine":true,"title":"Louça","points":20}"""))
+    assertEquals("O prazo acabou. Você recebeu 20 pontos de karma negativo.", perda("""{"by":null,"who":"Beto","mine":true,"title":"Louça","points":20}"""))
+    assertEquals("Ana marcou como perdida. Beto recebeu 20 pontos de karma negativo.", perda("""{"by":"Ana","who":"Beto","mine":false,"title":"Louça","points":20}"""))
+    assertEquals(listOf("Título lendário desbloqueado", "Fênix"), t("titulo", """{"slug":"fenix","name":"Fênix","tier":"lendario"}""").take(2))
   }
 }

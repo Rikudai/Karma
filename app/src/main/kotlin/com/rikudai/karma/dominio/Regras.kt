@@ -32,6 +32,9 @@ object Regras {
     else -> Categoria.DESLEIXADO
   }
 
+  /** Parte de cada pessoa, cortada no centavo como no servidor. */
+  fun parte(valor: Int, pessoas: Int): Double = floor(valor * 100.0 / pessoas.coerceAtLeast(1)) / 100
+
   /** Quantos pontos faltam para cair de categoria, ou nulo se não há para onde cair. */
   fun folga(saldo: Double): Int? = when (categoria(saldo)) {
     Categoria.PROFISSIONAL -> saldo - 1000
@@ -104,5 +107,8 @@ fun diaPorExtenso(d: LocalDate, hoje: LocalDate): String = when (d) {
 }
 
 fun hora(i: Instant, zona: ZoneId): String = i.atZone(zona).let { "%02d:%02d".format(it.hour, it.minute) }
+
+/** 10, 6,66 ou 0,5: sem zeros sobrando. */
+fun decimal(v: Double): String = "%.2f".format(java.util.Locale.ROOT, v).trimEnd('0').trimEnd('.').replace('.', ',')
 
 fun comSinal(v: Double): String = Math.round(v).let { if (it > 0) "+$it" else if (it < 0) "−${-it}" else "0" }

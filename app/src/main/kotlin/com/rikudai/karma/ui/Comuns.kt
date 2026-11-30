@@ -40,10 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -74,29 +70,6 @@ fun rememberAgora(): Instant {
   return agora
 }
 
-/** Cada categoria tem forma própria, para não depender só da cor. */
-@Composable
-fun IconeCategoria(c: Categoria, tamanho: Dp = 18.dp) {
-  val cor = LocalKarma.current.de(c)
-  Canvas(Modifier.size(tamanho).semantics { contentDescription = c.nome }) {
-    val u = size.width / 24f
-    fun linha(vararg p: Pair<Float, Float>, fechar: Boolean = false) = drawPath(
-      Path().apply {
-        p.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(x * u, y * u) else lineTo(x * u, y * u) }
-        if (fechar) close()
-      }, cor, style = Stroke(2.4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    when (c) {
-      Categoria.PROFISSIONAL -> linha(12f to 3f, 14.7f to 8.6f, 20.8f to 9.4f, 16.3f to 13.6f, 17.4f to 19.7f, 12f to 16.8f,
-        6.6f to 19.7f, 7.7f to 13.6f, 3.2f to 9.4f, 9.3f to 8.6f, fechar = true)
-      Categoria.GENTE_BOA -> { linha(5f to 13f, 12f to 6f, 19f to 13f); linha(5f to 19f, 12f to 12f, 19f to 19f) }
-      Categoria.INDIFERENTE -> linha(5f to 12f, 19f to 12f)
-      Categoria.AMADOR -> linha(5f to 9f, 12f to 16f, 19f to 9f)
-      Categoria.PREGUICOSO -> { linha(5f to 5f, 12f to 12f, 19f to 5f); linha(5f to 11f, 12f to 18f, 19f to 11f) }
-      Categoria.DESLEIXADO -> { linha(6f to 6f, 18f to 18f); linha(18f to 6f, 6f to 18f) }
-    }
-  }
-}
-
 /** Fotos das pessoas, por id. Quem não tem foto aparece com a inicial. */
 val LocalFotos = staticCompositionLocalOf<Map<String, ImageBitmap>> { emptyMap() }
 
@@ -120,7 +93,7 @@ fun Pessoa(p: Perfil?, saldo: Saldo, titulo: String?, modifier: Modifier = Modif
     Column(Modifier.weight(1f)) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(p?.name ?: "Alguém", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
-        IconeCategoria(saldo.categoria)
+        IconeCategoria(saldo.categoria, 24.dp)
       }
       Text(titulo ?: saldo.categoria.nome, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -195,8 +168,8 @@ fun Confirmar(titulo: String, texto: String, sim: String, aoFechar: () -> Unit, 
 
 @Composable
 fun PedirTexto(titulo: String, rotulo: String, sim: String, aoFechar: () -> Unit, email: Boolean = false,
-  ocupado: Boolean = false, aoConfirmar: (String) -> Unit) {
-  var texto by rememberSaveable { mutableStateOf("") }
+  ocupado: Boolean = false, inicial: String = "", aoConfirmar: (String) -> Unit) {
+  var texto by rememberSaveable { mutableStateOf(inicial) }
   AlertDialog(
     onDismissRequest = aoFechar,
     title = { Text(titulo) },
@@ -204,7 +177,7 @@ fun PedirTexto(titulo: String, rotulo: String, sim: String, aoFechar: () -> Unit
       OutlinedTextField(texto, { texto = it.take(if (email) 254 else 60) }, label = { Text(rotulo) }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = if (email) KeyboardType.Email else KeyboardType.Text))
     },
-    confirmButton = { TextButton({ aoConfirmar(texto.trim()) }, enabled = !ocupado && texto.isNotBlank()) { Text(if (ocupado) "Enviando…" else sim) } },
+    confirmButton = { TextButton({ aoConfirmar(texto.trim()) }, enabled = !ocupado && texto.isNotBlank() && texto.trim() != inicial) { Text(if (ocupado) "Enviando…" else sim) } },
     dismissButton = { TextButton(aoFechar) { Text("Voltar") } },
   )
 }

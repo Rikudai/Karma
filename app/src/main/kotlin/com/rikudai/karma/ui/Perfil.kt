@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -41,7 +42,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -51,6 +51,7 @@ import com.rikudai.karma.dados.Evento
 import com.rikudai.karma.dados.Painel
 import com.rikudai.karma.dados.Perfil
 import com.rikudai.karma.dados.Realizada
+import com.rikudai.karma.dados.Titulo
 import com.rikudai.karma.dados.instante
 import com.rikudai.karma.dominio.Categoria
 import com.rikudai.karma.dominio.Tipo
@@ -131,7 +132,11 @@ fun Realizadas(p: Painel, lista: List<Realizada>?) {
 
 @Composable
 fun MeuPerfil(p: Painel, extrato: List<Evento>?, ocupado: Boolean, abrirRealizadas: () -> Unit = {}, trocarFoto: (Uri) -> Unit = {},
-  tirarFoto: () -> Unit = {}, usarTitulo: (String?, Boolean) -> Unit) {
+  tirarFoto: () -> Unit = {}, mudarNome: (String, () -> Unit) -> Unit = { _, _ -> },
+  renomearGrupo: (String, String, () -> Unit) -> Unit = { _, _, _ -> }, usarTitulo: (String?, Boolean) -> Unit) {
+  var nomeando by rememberSaveable { mutableStateOf(false) }
+  var grupo by rememberSaveable { mutableStateOf<String?>(null) }
+  var todos by rememberSaveable { mutableStateOf(false) }
   val s = p.saldo(p.eu)
   val perfil = p.perfil(p.eu)
   val meus = p.ganhos.filter { it.pessoa == p.eu }.map { it.slug }.toSet()
@@ -141,8 +146,17 @@ fun MeuPerfil(p: Painel, extrato: List<Evento>?, ocupado: Boolean, abrirRealizad
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         MinhaFoto(perfil, p.fotos.any { it.pessoa == p.eu }, ocupado, trocarFoto, tirarFoto)
         Column(Modifier.weight(1f)) {
-          Text(perfil?.name ?: "Você", style = MaterialTheme.typography.headlineSmall)
-          Text(p.nomeTitulo(perfil) ?: "Sem título escolhido", color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = !ocupado && perfil != null, role = Role.Button,
+            onClickLabel = "Mudar o meu nome") { nomeando = true }, verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(perfil?.name ?: "Você", Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineSmall)
+            Icon(painterResource(R.drawable.ui_editar), "Mudar o meu nome", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+          val emUso = p.titulos.firstOrNull { it.slug == perfil?.titulo }
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (emUso != null) Medalha(emUso, true, 24.dp)
+            Text(p.nomeTitulo(perfil) ?: "Sem título escolhido", color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
         }
         Text(comSinal(s.total), style = MaterialTheme.typography.headlineSmall, color = LocalKarma.current.de(s.categoria))
       }
@@ -150,8 +164,8 @@ fun MeuPerfil(p: Painel, extrato: List<Evento>?, ocupado: Boolean, abrirRealizad
     item {
       Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconeCategoria(s.categoria, 24.dp)
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconeCategoria(s.categoria, 48.dp)
             Text(s.categoria.nome, style = MaterialTheme.typography.titleLarge, color = LocalKarma.current.de(s.categoria))
           }
           Text(s.categoria.frase, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -174,28 +188,25 @@ fun MeuPerfil(p: Painel, extrato: List<Evento>?, ocupado: Boolean, abrirRealizad
         }
       }
     }
-    item { Secao("Títulos: ${meus.size} de ${p.titulos.size}") }
-    items(p.titulos.sortedBy { it.slug !in meus }, key = { it.slug }) { t ->
-      val meu = t.slug in meus
-      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Selo(Tipo.de(t.type), 36.dp, Modifier.alpha(if (meu) 1f else 0.45f))
-        Column(Modifier.weight(1f)) {
-          Text(t.name + (t.alternativo?.let { " / $it" } ?: ""), style = MaterialTheme.typography.bodyLarge,
-            color = if (meu) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-          Text(if (meu) "Desbloqueado" else t.condicao, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        val emUso = perfil?.titulo == t.slug
-        when {
-          !meu -> Unit
-          emUso -> TextButton({ usarTitulo(null, false) }, enabled = !ocupado) { Text("Tirar") }
-          t.alternativo == null -> TextButton({ usarTitulo(t.slug, false) }, enabled = !ocupado) { Text("Usar") }
-          else -> {
-            TextButton({ usarTitulo(t.slug, false) }, enabled = !ocupado) { Text(t.name.substringBefore(' ')) }
-            TextButton({ usarTitulo(t.slug, true) }, enabled = !ocupado) { Text(t.alternativo.substringBefore(' ')) }
-          }
-        }
+    item { Secao("Seus grupos") }
+    items(p.grupos, key = { "g" + it.id }) { g ->
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(painterResource(R.drawable.ui_grupo), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(g.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        if (g.dono == p.eu) IconButton({ grupo = g.id }, enabled = !ocupado) { Icon(painterResource(R.drawable.ui_editar), "Mudar o nome de ${g.name}") }
       }
+    }
+    item { Secao("Títulos: ${meus.size} de ${p.titulos.size}") }
+    if (meus.isEmpty() && !todos) item { Text("Conclua a primeira tarefa para ganhar o primeiro.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    Nivel.entries.reversed().forEach { n ->
+      val doNivel = p.titulos.filter { it.nivel == n.slug && (todos || it.slug in meus) }.sortedBy { it.slug !in meus }
+      if (doNivel.isNotEmpty() && todos) item(key = "n" + n.slug) {
+        Text("${n.plural}: ${doNivel.count { it.slug in meus }} de ${doNivel.size}", style = MaterialTheme.typography.titleSmall)
+      }
+      items(doNivel, key = { it.slug }) { t -> LinhaTitulo(t, t.slug in meus, perfil?.titulo == t.slug, ocupado, usarTitulo) }
+    }
+    item(key = "todos") {
+      TextButton({ todos = !todos }) { Text(if (todos) "Mostrar só os meus" else "Ver as ${p.titulos.size} medalhas") }
     }
     item { Secao("Extrato de karma") }
     if (extrato?.isEmpty() == true) item { Text("Nenhum movimento ainda.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -211,6 +222,33 @@ fun MeuPerfil(p: Painel, extrato: List<Evento>?, ocupado: Boolean, abrirRealizad
           if (ev.negativo != 0.0) Text("${comSinal(ev.negativo)} negativo",
             color = if (ev.negativo < 0) LocalKarma.current.positivo else LocalKarma.current.negativo)
         }
+      }
+    }
+  }
+  if (nomeando) PedirTexto("Seu nome", "Como aparece para o grupo", "Salvar", { nomeando = false }, ocupado = ocupado, inicial = perfil?.name.orEmpty()) {
+    mudarNome(it) { nomeando = false }
+  }
+  p.grupos.firstOrNull { it.id == grupo }?.let { g ->
+    PedirTexto("Nome do grupo", "Nome", "Salvar", { grupo = null }, ocupado = ocupado, inicial = g.name) { renomearGrupo(g.id, it) { grupo = null } }
+  }
+}
+
+@Composable
+private fun LinhaTitulo(t: Titulo, meu: Boolean, emUso: Boolean, ocupado: Boolean, usar: (String?, Boolean) -> Unit) {
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Medalha(t, meu, 48.dp)
+    Column(Modifier.weight(1f)) {
+      Text(t.name + (t.alternativo?.let { " / $it" } ?: ""), style = MaterialTheme.typography.bodyLarge,
+        color = if (meu) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(t.condicao, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    when {
+      !meu -> Unit
+      emUso -> TextButton({ usar(null, false) }, enabled = !ocupado) { Text("Tirar") }
+      t.alternativo == null -> TextButton({ usar(t.slug, false) }, enabled = !ocupado) { Text("Usar") }
+      else -> Column(horizontalAlignment = Alignment.End) {
+        TextButton({ usar(t.slug, false) }, enabled = !ocupado) { Text(t.name.substringBefore(' ')) }
+        TextButton({ usar(t.slug, true) }, enabled = !ocupado) { Text(t.alternativo.substringBefore(' ')) }
       }
     }
   }

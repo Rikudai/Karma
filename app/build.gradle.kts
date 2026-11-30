@@ -15,10 +15,11 @@ android {
     applicationId = "com.rikudai.karma"
     minSdk = 26
     targetSdk = 36
-    versionCode = 3
-    versionName = "0.3.0"
+    versionCode = 4
+    versionName = "0.4.0"
     buildConfigField("String", "SUPABASE_URL", "\"${supabase["url"]}\"")
     buildConfigField("String", "GOOGLE_CLIENT_ID", "\"${supabase["google"]}\"")
+    buildConfigField("boolean", "ATUALIZA", "false")
     buildConfigField("String", "SUPABASE_KEY", "\"${supabase["key"]}\"")
   }
   buildTypes {
@@ -30,6 +31,7 @@ android {
     create("previa") {
       initWith(getByName("release"))
       versionNameSuffix = "-teste"
+      buildConfigField("boolean", "ATUALIZA", "true") // procura versão nova no GitHub ao abrir
       signingConfig = signingConfigs.getByName("debug")
       matchingFallbacks += "release"
     }

@@ -115,8 +115,8 @@ class RegrasTest {
 
   @Test fun textosDosAvisos() {
     fun a(k: String, p: String) = textoDe(Aviso(1, k, null, Json.parseToJsonElement(p).jsonObject), agora)
-    assertEquals("20 pontos em Nós, zera em 2h", a("tarefa_nova", """{"title":"Louça","points":20,"group":"Nós","deadline_at":"2026-12-01T14:00:00+00:00"}""")!!.corpo)
-    assertEquals("20 pontos em Nós", a("tarefa_nova", """{"title":"Louça","points":20,"group":"Nós","deadline_at":null}""")!!.corpo)
+    assertEquals("20 pontos · zera em 2h · Nós", a("tarefa_nova", """{"title":"Louça","points":20,"group":"Nós","deadline_at":"2026-12-01T14:00:00+00:00"}""")!!.corpo)
+    assertEquals("20 pontos · Nós", a("tarefa_nova", """{"title":"Louça","points":20,"group":"Nós","deadline_at":null}""")!!.corpo)
     assertEquals("Agora você é Gente Boa", a("categoria", """{"from":"indiferente","to":"gente_boa"}""")!!.titulo)
     listOf("prazo", "tarefa_concluida", "tarefa_perdida", "titulo", "convite").forEach { assertNotNull(it, a(it, "{}")) }
     assertNull(a("desconhecido", "{}"))

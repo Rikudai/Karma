@@ -45,12 +45,12 @@ test('o pedido: toda terça de manhã, tirar o lixo até 23:59', async () => {
 test('concluída no meio do dia vale o proporcional', async () => {
   await agendar(); await tick('2030-01-01T08:00:00');
   const r = await t.one('select private.complete_task_at($1,$2,$3)', [beto, (await abertas())[0].id, sp('2030-01-01T18:00:00')]);
-  assert.equal(r.awarded, 8);
+  assert.deepEqual([r.awarded, r.total, r.people], [4, 8, 2]); // sem responsável, divide
   await vencer('2030-01-02T00:00:00'); assert.deepEqual([await neg(ana), await neg(beto)], [0, 0]);
 });
-test('todos são avisados quando nasce, inclusive quem agendou', async () => {
+test('quando nasce avisa os outros, menos quem agendou', async () => {
   await agendar(); await tick('2030-01-01T08:00:00');
-  assert.equal(await t.one("select count(*) from notification_outbox where kind='tarefa_nova'"), 2);
+  assert.deepEqual((await t.q("select user_id from notification_outbox where kind='tarefa_nova'")).map((x) => x.user_id), [beto]);
 });
 test('dois processos ao mesmo tempo criam uma só', async () => {
   for (let i = 0; i < 5; i++) await agendar();

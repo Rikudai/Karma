@@ -90,6 +90,12 @@ private val Letras = Typography().run {
     labelLarge = labelLarge.marca(600), labelMedium = labelMedium.marca(600))
 }
 
+/** Notificações ficam sobre o fundo do sistema, claro ou escuro: as figuras usam sempre a mesma paleta. */
+val CORES_AVISO: CoresKarma get() = KarmaEscuro
+
+/** Cor do nome do app na notificação: a escura contrasta nos dois temas, e o Android ajusta o resto. */
+val CORES_DESTAQUE: CoresKarma get() = KarmaClaro
+
 val LocalKarma = staticCompositionLocalOf { KarmaEscuro }
 
 @Composable

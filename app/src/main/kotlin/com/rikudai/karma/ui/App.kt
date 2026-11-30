@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -44,6 +45,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object TelaInicio : NavKey
 @Serializable data object TelaAjustes : NavKey
 @Serializable data object TelaRealizadas : NavKey
+@Serializable data object TelaRanking : NavKey
 @Serializable data class TelaTarefa(val grupo: String, val agenda: String? = null) : NavKey
 
 @Composable
@@ -54,6 +56,9 @@ fun App(vm: AppVM = viewModel()) {
   val teclado = LocalSoftwareKeyboardController.current
   LaunchedEffect(Unit) { vm.recados.collectLatest { barra.showSnackbar(it) } }
   LaunchedEffect(dono) { dono.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.acompanhar() } }
+  LaunchedEffect(dono) { dono.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.conferirVersao() } }
+  val versao by vm.atualizacao.collectAsStateWithLifecycle()
+  val contexto = LocalContext.current
   Surface(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize()) {
       when (e.sessao) {
@@ -78,7 +83,15 @@ fun App(vm: AppVM = viewModel()) {
             }
           }) { EntrarDeTeste(e.ocupado || escolhendo) { email, senha -> teclado?.hide(); vm.entrar(email, senha) } }
         }
-        Sessao.DENTRO -> CompositionLocalProvider(LocalFotos provides e.fotos) { Dentro(e, vm) }
+        Sessao.DENTRO -> CompositionLocalProvider(LocalFotos provides e.fotos) {
+          // Um painel por vez: atualização, depois novidades, depois a IA.
+          Dentro(if (versao == null) e else e.copy(convidarIa = false, novidades = emptyList()), vm)
+        }
+      }
+      versao?.let { a ->
+        PainelDeAtualizacao(a, vm::atualizarApp, {
+          runCatching { contexto.startActivity(vm.permissaoDeInstalar()) }.onFailure { vm.avisar("Abra as configurações do Android e permita instalar apps pelo Karma.") }
+        }, vm::adiarAtualizacao)
       }
       SnackbarHost(barra, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding())
     }
@@ -111,7 +124,8 @@ private fun Dentro(e: Estado, vm: AppVM) {
         Principal(e, p, vm, novaTarefa = { abrir(TelaTarefa(it)) }, editarAgenda = { g, a -> abrir(TelaTarefa(g, a)) },
           abrirRealizadas = { abrir(TelaRealizadas) }, abrirAjustes = { abrir(TelaAjustes) })
       }
-      entry<TelaAjustes> { Ajustes(e, p, vm, voltar) }
+      entry<TelaAjustes> { Ajustes(e, p, vm, voltar) { abrir(TelaRanking) } }
+      entry<TelaRanking> { Ranking(p, voltar) }
       entry<TelaRealizadas> { TelaDeRealizadas(e, p, vm, voltar) }
       entry<TelaTarefa> { k ->
         val g = p.grupos.firstOrNull { it.id == k.grupo }

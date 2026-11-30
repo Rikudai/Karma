@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import com.rikudai.karma.avisos.Periodo
+import com.rikudai.karma.avisos.TipoAviso
 import com.rikudai.karma.dados.Agenda
 import com.rikudai.karma.dados.Convite
 import com.rikudai.karma.dados.Evento
@@ -52,6 +54,7 @@ import com.rikudai.karma.ui.Sessao
 import com.rikudai.karma.ui.TelaDeRealizadas
 import com.rikudai.karma.ui.prejuizo
 import java.time.Instant
+import java.time.LocalTime
 import java.util.UUID
 import kotlinx.coroutines.launch
 
@@ -64,7 +67,7 @@ object Amostra {
   fun painel() = Painel(
     eu = "a", grupos = listOf(grupo, Grupo("f", "Família Souza", "c")),
     membros = listOf(Membro("g", "a"), Membro("g", "b"), Membro("f", "a"), Membro("f", "c")),
-    perfis = listOf(Perfil("a", "Marina", titulo = "mestre_limpeza"), Perfil("b", "Beto"), Perfil("c", "Clara")),
+    perfis = listOf(Perfil("a", "Marina", titulo = "mestre_limpeza"), Perfil("b", "Beto", titulo = "socio_sofa"), Perfil("c", "Clara")),
     saldos = listOf(Saldo("a", 1260.0, 130.0, "profissional"), Saldo("b", 40.0, 190.0, "amador"), Saldo("c", 420.0, 20.0, "gente_boa")),
     listas = listOf(Lista("l", "g", "Casa"), Lista("m", "g", "Mercado"), Lista("n", "f", "Geral")),
     tarefas = listOf(
@@ -85,8 +88,14 @@ object Amostra {
     titulos = listOf(Titulo("mestre_limpeza", "Mestre da limpeza", null, "tipo", "limpeza", 11, 1),
       Titulo("chef_casa", "Chef da casa", null, "tipo", "cozinha", 11, 2),
       Titulo("varal", "Rei do varal", "Rainha do varal", "tipo", "lavanderia", 11, 3),
-      Titulo("maratonista", "Maratonista", null, "dia", null, 5, 14)),
-    ganhos = listOf(TituloGanho("a", "mestre_limpeza"), TituloGanho("a", "varal")),
+      Titulo("maratonista", "Maratonista", null, "dia", null, 5, 14),
+      Titulo("refem_louca", "Refém da louça", null, "tipo", "cozinha", 30, 30, "zoeiro", "30 tarefas de cozinha"),
+      Titulo("socio_sofa", "Sócio do sofá", "Sócia do sofá", "perdas", null, 5, 36, "zoeiro", "Levar prejuízo em 5 tarefas"),
+      Titulo("coruja", "Coruja da faxina", null, "madrugada", null, 3, 25, "zoeiro", "3 tarefas entre meia-noite e 5h"),
+      Titulo("fenix", "Fênix", null, "fenix", null, 1, 48, "lendario", "De Desleixado a Profissional"),
+      Titulo("divindade", "Divindade do lar", null, "pontos_total", null, 50000, 50, "lendario", "50000 pontos ganhos no total")),
+    ganhos = listOf(TituloGanho("a", "mestre_limpeza"), TituloGanho("a", "varal"), TituloGanho("a", "coruja"), TituloGanho("a", "fenix"),
+      TituloGanho("b", "socio_sofa")),
     fotos = listOf(VersaoFoto("b", daqui(0))))
 
   /** Um retrato desenhado, para ver como a foto aparece. */
@@ -114,7 +123,7 @@ class AcoesDemo(inicio: Estado = Amostra.estado(), private val recado: (String) 
   private fun painel(f: (Painel) -> Painel) { e = e.copy(painel = e.painel?.let(f)) }
   private fun novo() = UUID.randomUUID().toString()
   private fun tirar(t: Tarefa) = painel { p -> p.copy(tarefas = p.tarefas.filter { it.id != t.id }) }
-  private fun mudarSaldo(quem: String, pos: Int, neg: Int) = painel { p ->
+  private fun mudarSaldo(quem: String, pos: Double, neg: Double) = painel { p ->
     val s = p.saldo(quem).let { it.copy(positive = it.positive + pos, negative = it.negative + neg) }
     p.copy(saldos = p.saldos.filter { it.pessoa != quem } + s.copy(category = Regras.categoria(s.total).slug))
   }
@@ -131,18 +140,24 @@ class AcoesDemo(inicio: Estado = Amostra.estado(), private val recado: (String) 
   override fun recusar(id: String) = painel { it.copy(convites = emptyList()) }
   override fun sairDoGrupo(id: String) = painel { p -> p.copy(grupos = p.grupos.filter { it.id != id }) }
   override fun excluirGrupo(id: String) = sairDoGrupo(id)
+  override fun renomearGrupo(id: String, nome: String, depois: () -> Unit) {
+    painel { p -> p.copy(grupos = p.grupos.map { if (it.id == id) it.copy(name = nome) else it }) }
+    depois()
+  }
   override fun remover(grupo: String, pessoa: String) = painel { it.copy(membros = it.membros - Membro(grupo, pessoa)) }
 
   override fun concluir(t: Tarefa) {
     val v = t.valor(Instant.now())
+    val p = e.painel ?: return
+    val n = p.divide(t)
     tirar(t)
-    e.painel?.let { mudarSaldo(it.eu, v, 0) }
-    recado("+$v pontos.")
+    (if (n > 1) p.membrosDe(t.grupo).map { it.id } else listOf(p.eu)).forEach { mudarSaldo(it, Regras.parte(v, n), 0.0) }
+    recado(if (n > 1) "$v pontos divididos entre $n pessoas." else "+$v pontos.")
   }
   override fun perder(t: Tarefa) {
     val p = e.painel ?: return
     tirar(t)
-    (t.responsavel?.let(::listOf) ?: p.membrosDe(t.grupo).map { it.id }).forEach { mudarSaldo(it, 0, t.points) }
+    (t.responsavel?.let(::listOf) ?: p.membrosDe(t.grupo).map { it.id }).forEach { mudarSaldo(it, 0.0, t.points.toDouble()) }
     recado("Tarefa perdida: ${prejuizo(t, p)}.")
   }
   override fun cancelar(t: Tarefa) = tirar(t)
@@ -180,8 +195,15 @@ class AcoesDemo(inicio: Estado = Amostra.estado(), private val recado: (String) 
 
   override fun usarTitulo(slug: String?, alt: Boolean) =
     painel { p -> p.copy(perfis = p.perfis.map { if (it.id == p.eu) it.copy(titulo = slug, tituloAlt = alt) else it }) }
-  override fun salvarPerfil(nome: String, tz: String, de: String, ate: String) =
+  override fun salvarPerfil(nome: String, tz: String, de: String, ate: String, depois: () -> Unit) {
     painel { p -> p.copy(perfis = p.perfis.map { if (it.id == p.eu) it.copy(name = nome) else it }) }
+    depois()
+  }
+  override fun definirAviso(t: TipoAviso, ligado: Boolean) { e = e.copy(avisos = e.avisos.copy(ligados = e.avisos.ligados.let { if (ligado) it + t else it - t })) }
+  override fun definirHora(q: Periodo, hora: LocalTime) { e = e.copy(avisos = e.avisos.copy(horas = e.avisos.horas + (q to hora))) }
+  override fun procurarAtualizacao() = recado("Na demonstração não há atualização.")
+  override fun tarefaAberta() { e = e.copy(abrirTarefa = null) }
+  override fun fecharNovidades() { e = e.copy(novidades = emptyList()) }
   override fun trocarFoto(uri: Uri) = recado("Na demonstração a foto não muda.")
   override fun tirarFoto() = Unit
   override fun carregarRealizadas() = Unit
@@ -214,7 +236,8 @@ fun AppDemo(inicio: Estado? = null) {
           "inicio" -> Principal(vm.e, p, vm, { alvo = it to null; tela = "tarefa" }, { g, a -> alvo = g to a; tela = "tarefa" },
             { tela = "realizadas" }, { tela = "ajustes" })
           "realizadas" -> TelaDeRealizadas(vm.e, p, vm, voltar)
-          "ajustes" -> Ajustes(vm.e, p, vm, voltar)
+          "ajustes" -> Ajustes(vm.e, p, vm, voltar) { tela = "ranking" }
+          "ranking" -> com.rikudai.karma.ui.Ranking(p) { tela = "ajustes" }
           else -> p.grupos.firstOrNull { it.id == alvo.first }?.let { g ->
             NovaTarefa(p, g, p.agendas.firstOrNull { it.id == alvo.second }, false, vm, voltar)
           }

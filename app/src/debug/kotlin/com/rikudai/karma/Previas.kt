@@ -11,7 +11,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.rikudai.karma.dominio.Categoria
 import com.rikudai.karma.dominio.Tipo
+import com.rikudai.karma.ui.IconeCategoria
 import com.rikudai.karma.ui.Selo
 import com.rikudai.karma.ui.TemaKarma
 
@@ -42,6 +44,21 @@ fun Pacote() = Surface {
     }
   }
 }
+
+@Composable
+fun Rostos() = Surface {
+  Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Categoria.entries.forEach { c ->
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        IconeCategoria(c, 64.dp); IconeCategoria(c, 26.dp); IconeCategoria(c, 18.dp); Text(c.nome)
+      }
+    }
+  }
+}
+
+@Preview(name = "7. Rostos de karma")
+@Composable
+fun RostosEscuro() = TemaKarma(escuro = true) { Rostos() }
 
 @Preview(name = "5. Ícones e cores, escuro")
 @Composable

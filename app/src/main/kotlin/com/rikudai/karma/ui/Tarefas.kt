@@ -20,10 +20,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -42,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +59,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rikudai.karma.R
 import com.rikudai.karma.dados.Grupo
@@ -63,7 +67,9 @@ import com.rikudai.karma.dados.Lista
 import com.rikudai.karma.dados.Painel
 import com.rikudai.karma.dados.Perfil
 import com.rikudai.karma.dados.Tarefa
+import com.rikudai.karma.dominio.Regras
 import com.rikudai.karma.dominio.comSinal
+import com.rikudai.karma.dominio.decimal
 import com.rikudai.karma.dominio.tempoRestante
 import java.time.Instant
 import java.time.ZoneId
@@ -78,6 +84,13 @@ fun prejuizo(t: Tarefa, p: Painel): String {
     quem.id == p.eu -> "você recebe ${pontos(t.points)} de karma negativo"
     else -> "só ${quem.name} recebe ${pontos(t.points)} de karma negativo"
   }
+}
+
+/** O que acontece com os pontos ao concluir. */
+fun ganho(t: Tarefa, p: Painel, agora: Instant): String {
+  val valor = t.valor(agora)
+  val n = p.divide(t)
+  return if (n > 1) "${pontos(valor)} divididos entre $n pessoas: ${decimal(Regras.parte(valor, n))} para cada" else "${pontos(valor)} para quem concluir"
 }
 
 /** Hoje, depois e sem prazo: a ordem em que a pessoa precisa olhar. */
@@ -96,7 +109,7 @@ fun porUrgencia(tarefas: List<Tarefa>, agora: Instant, zona: ZoneId): List<Pair<
 private const val MINHAS = "minhas"
 
 @Composable
-fun Tarefas(p: Painel, g: Grupo, ocupado: Boolean, agora: Instant, vm: Acoes) {
+fun Tarefas(p: Painel, g: Grupo, ocupado: Boolean, agora: Instant, vm: Acoes, abrir: String? = null) {
   val listas = p.listas.filter { it.grupo == g.id }
   var escolha by rememberSaveable(g.id) { mutableStateOf<String?>(null) }
   // Um filtro que deixou de existir não pode esconder as tarefas.
@@ -105,6 +118,11 @@ fun Tarefas(p: Painel, g: Grupo, ocupado: Boolean, agora: Instant, vm: Acoes) {
   var dialogo by rememberSaveable { mutableStateOf<String?>(null) }
   var alvo by rememberSaveable { mutableStateOf<String?>(null) }
   fun pedir(qual: String, t: Tarefa) { dialogo = qual; alvo = t.id }
+  LaunchedEffect(abrir, g.id, p.tarefas) {
+    val t = p.tarefas.firstOrNull { it.id == abrir && it.grupo == g.id } ?: return@LaunchedEffect
+    pedir("detalhes", t)
+    vm.tarefaAberta()
+  }
   val todas = p.abertas(g.id)
   val minhas = todas.count { it.responsavel == p.eu }
   val vistas = todas.filter { t -> when (filtro) { null -> true; MINHAS -> t.responsavel == p.eu; else -> t.lista == filtro } }
@@ -136,7 +154,8 @@ fun Tarefas(p: Painel, g: Grupo, ocupado: Boolean, agora: Instant, vm: Acoes) {
   val t = p.tarefas.firstOrNull { it.id == alvo } ?: return
   val fechar = { dialogo = null }
   when (dialogo) {
-    "concluir" -> Confirmar("Concluir e ganhar ${pontos(t.valor(agora))}?", "\"${t.title}\" vai para as suas realizadas. Não dá para desfazer.",
+    "concluir" -> Confirmar(if (p.divide(t) > 1) "Concluir e dividir ${pontos(t.valor(agora))}?" else "Concluir e ganhar ${pontos(t.valor(agora))}?",
+      (if (p.divide(t) > 1) "Ninguém ficou com ela: ${ganho(t, p, agora)}. " else "") + "\"${t.title}\" vai para as suas realizadas. Não dá para desfazer.",
       "Concluir", fechar) { vm.concluir(t) }
     "perder" -> Confirmar("Marcar como perdida?", "\"${t.title}\" sai da lista e ${prejuizo(t, p)}, o valor cheio. Não dá para desfazer.", "Perder", fechar) { vm.perder(t) }
     "cancelar" -> Confirmar("Cancelar a tarefa?", "\"${t.title}\" sai da lista sem prejuízo para ninguém.", "Cancelar tarefa", fechar) { vm.cancelar(t) }
@@ -149,21 +168,38 @@ fun Tarefas(p: Painel, g: Grupo, ocupado: Boolean, agora: Instant, vm: Acoes) {
 @Composable
 private fun Placar(p: Painel, g: Grupo, abertas: List<Tarefa>, agora: Instant) {
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      p.membrosDe(g.id).forEach { m ->
-        val s = p.saldo(m.id)
-        Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 4.dp, top = 4.dp, bottom = 4.dp, end = 14.dp)
-          .semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          Retrato(m, 32.dp, Modifier.border(2.dp, LocalKarma.current.de(s.categoria), CircleShape))
-          Text(m.name.substringBefore(' '), style = MaterialTheme.typography.labelLarge, maxLines = 1)
-          Text(comSinal(s.total), style = MaterialTheme.typography.labelLarge, color = LocalKarma.current.de(s.categoria))
-          IconeCategoria(s.categoria, 16.dp)
-        }
-      }
+    val membros = p.membrosDe(g.id)
+    // Casa pequena: uma linha por pessoa, com espaço para o título. Grupo grande: fichas que rolam de lado.
+    if (membros.size <= 3) membros.forEach { m -> Placa(m, p, Modifier.fillMaxWidth(), true) }
+    else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      membros.forEach { m -> Placa(m, p, Modifier.widthIn(max = 320.dp), false) }
     }
     if (abertas.isNotEmpty()) Text(
       (if (abertas.size == 1) "1 tarefa aberta" else "${abertas.size} tarefas abertas") + ", ${pontos(abertas.sumOf { it.valor(agora) })} em jogo",
       style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+  }
+}
+
+/** Foto, nome, título ao lado, rosto do karma e saldo. */
+@Composable
+private fun Placa(m: Perfil, p: Painel, modifier: Modifier, larga: Boolean) {
+  val s = p.saldo(m.id)
+  val cor = LocalKarma.current.de(s.categoria)
+  val titulo = p.titulos.firstOrNull { it.slug == m.titulo }
+  Row(modifier.clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+    .padding(start = 4.dp, top = 4.dp, bottom = 4.dp, end = 12.dp).semantics(mergeDescendants = true) {},
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Retrato(m, 36.dp, Modifier.border(2.dp, cor, CircleShape))
+    Row(Modifier.weight(1f, fill = larga), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Text(m.name.trim().substringBefore(' '), Modifier.widthIn(max = 120.dp), style = MaterialTheme.typography.labelLarge,
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
+      if (titulo != null) Medalha(titulo, true, 22.dp)
+      Text(p.nomeTitulo(m) ?: s.categoria.nome, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.bodySmall,
+        color = titulo?.let { LocalKarma.current.de(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    IconeCategoria(s.categoria, 26.dp)
+    Text(comSinal(s.total), style = MaterialTheme.typography.labelLarge, color = cor, maxLines = 1)
   }
 }
 
@@ -281,6 +317,7 @@ private fun Detalhes(t: Tarefa, p: Painel, agora: Instant, ocupado: Boolean, lis
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
       Secao("Quem faz")
       QuemFaz(p.membrosDe(t.grupo), p.eu, t.responsavel, !ocupado && aberta, atribuir)
+      Text("Ao concluir: ${ganho(t, p, agora)}.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
       Text("Se perder${if (t.prazo != null) " ou zerar" else ""}, ${prejuizo(t, p)}.", style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {

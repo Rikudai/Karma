@@ -20,6 +20,7 @@ afterEach(() => t.close());
 const entra = async (u, email) => t.rpc(u, 'accept_invite', await t.rpc(ana, 'invite_member', g, email));
 const criar = (dl, { now = T0 } = {}) =>
   t.one("select private.create_task_at($1,$2,'Louça','cozinha',2,3,3,'regras',$3,$4,null,null)", [ana, lista, dl, now]);
+const deAna = async () => { const id = await criar(null); await t.q('update tasks set assignee_id=$1 where id=$2', [ana, id]); return id; };
 const vencer = (now) => t.one('select private.process_expirations($1)', [now]);
 const dias = (now) => t.one('select private.process_days($1)', [now]);
 const avisar = (now) => t.one('select private.process_reminders($1)', [now]);
@@ -80,7 +81,7 @@ test('tarefa concluída, cancelada ou sem prazo não vence', async () => {
 
 test('dia sem conclusão tira 10; com conclusão às 23:59:59 local, nada', async () => {
   await t.q('update karma_balances set positive = 100');
-  await t.q('select private.complete_task_at($1,$2,$3)', [ana, await criar(null), '2026-12-03T02:59:59Z']);
+  await t.q('select private.complete_task_at($1,$2,$3)', [ana, await deAna(), '2026-12-03T02:59:59Z']);
   await dias('2026-12-03T02:59:59Z'); assert.deepEqual([await pos(ana), await pos(beto)], [120, 100]);
   await dias('2026-12-03T03:00:00Z'); assert.deepEqual([await pos(ana), await pos(beto)], [120, 90]);
   await dias('2026-12-03T03:00:00Z'); assert.deepEqual([await pos(ana), await pos(beto)], [120, 90]);

@@ -17,6 +17,7 @@ beforeEach(async () => {
 afterEach(() => t.close());
 const entra = async (u, email) => t.rpc(u, 'accept_invite', await t.rpc(ana, 'invite_member', g, email));
 const criar = (dl = null) => t.one("select private.create_task_at($1,$2,'x','outros',2,3,3,'regras',$3,$4,null,null)", [ana, lista, dl, T0]);
+const deAna = async () => { const id = await criar(); await t.q('update tasks set assignee_id=$1 where id=$2', [ana, id]); return id; };
 const agendar = (quem, o = {}) => t.rpc(quem, 'create_schedule', lista, 'x', 'outros', 2, 3, 3, 'regras', 'diaria', null, null,
   o.start ?? '2030-01-01', null, o.time ?? '08:00', o.end ?? 'hora', o.end_time ?? '23:59', null);
 
@@ -124,7 +125,7 @@ test('11. apagar a conta apaga o e-mail dos convites', async () => {
 });
 test('12. conclusão no último instante do dia, ainda não gravada, não perde os 10', async () => {
   await t.q("update karma_balances set positive = 100, last_day='2026-12-01'");
-  const id = await criar();
+  const id = await deAna();
   assert.equal((await t.one("select private.tick('2026-12-03T03:00:30Z')")).dias, 0);
   await t.q('select private.complete_task_at($1,$2,$3)', [ana, id, '2026-12-03T02:59:59.950Z']);
   await t.q("select private.tick('2026-12-03T03:01:00Z')");
@@ -133,7 +134,7 @@ test('12. conclusão no último instante do dia, ainda não gravada, não perde 
 test('13. com todas as tabelas cheias, quem é de fora não vê nada; o par não vê extrato nem avisos do outro', async () => {
   const cris = await t.newUser('cris@x.com');
   await agendar(ana); await t.q("select private.process_schedules('2030-01-01T11:00:00Z')");
-  const id = await criar(); await t.q('select private.complete_task_at($1,$2,$3)', [ana, id, at(1)]);
+  const id = await deAna(); await t.q('select private.complete_task_at($1,$2,$3)', [ana, id, at(1)]);
   await t.rpc(ana, 'register_device', 'tok');
   const cheias = ['groups', 'group_members', 'group_invites', 'task_lists', 'tasks', 'task_members', 'task_schedules',
     'completions', 'karma_events', 'notification_outbox', 'user_titles'];

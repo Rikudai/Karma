@@ -83,6 +83,12 @@ fun Principal(e: Estado, p: Painel, vm: Acoes, novaTarefa: (String) -> Unit, edi
   var criando by rememberSaveable { mutableStateOf(false) }
   // O grupo aberto pode sumir (exclusão ou remoção): volta ao padrão.
   val g = p.grupos.firstOrNull { it.id == escolhido } ?: p.grupos.firstOrNull { it.id == e.grupoInicial() }
+  // Veio de uma notificação: abre o grupo certo, e a lista abre os detalhes.
+  LaunchedEffect(e.abrirTarefa, p.tarefas) {
+    val t = p.tarefas.firstOrNull { it.id == e.abrirTarefa } ?: return@LaunchedEffect
+    escolhido = t.grupo
+    aba = 0
+  }
   if (e.modelo is EstadoModelo.Baixando || e.modelo == EstadoModelo.Conferindo) LaunchedEffect(Unit) { vm.acompanharModelo() }
   Scaffold(
     topBar = {
@@ -112,23 +118,27 @@ fun Principal(e: Estado, p: Painel, vm: Acoes, novaTarefa: (String) -> Unit, edi
       when {
         aba == 3 -> {
           LaunchedEffect(Unit) { vm.carregarExtrato() }
-          MeuPerfil(p, e.extrato, e.ocupado, abrirRealizadas, vm::trocarFoto, vm::tirarFoto, vm::usarTitulo)
+          MeuPerfil(p, e.extrato, e.ocupado, abrirRealizadas, vm::trocarFoto, vm::tirarFoto,
+            { nome, fim -> p.perfil(p.eu)?.let { vm.salvarPerfil(nome, it.tz, it.silencioDe.take(5), it.silencioAte.take(5), fim) } },
+            vm::renomearGrupo, vm::usarTitulo)
         }
         g == null -> SemGrupo(p, e.ocupado, { criando = true }, vm::aceitar, vm::recusar)
-        aba == 0 -> Tarefas(p, g, e.ocupado, rememberAgora(), vm)
+        aba == 0 -> Tarefas(p, g, e.ocupado, rememberAgora(), vm, e.abrirTarefa)
         aba == 1 -> {
           LaunchedEffect(g.id, p.agendas) { vm.carregarProximas(g.id) }
           AgendaDoGrupo(p, g, e.proximas[g.id], e.ocupado, { a, v -> vm.pausar(a, v, g.id) }, { vm.pular(it, g.id) },
             { vm.excluirAgenda(it, g.id) }, { editarAgenda(g.id, it) })
         }
         else -> Pessoas(p, g, e.ocupado, { m, fim -> vm.convidar(g.id, m, fim) }, { vm.remover(g.id, it) },
-          { vm.sairDoGrupo(g.id) }, { vm.excluirGrupo(g.id) })
+          { vm.sairDoGrupo(g.id) }, { vm.excluirGrupo(g.id) },
+          { nome, fim -> vm.renomearGrupo(g.id, nome, fim) })
       }
     }
   }
   if (criando) PedirTexto("Novo grupo", "Nome do grupo", "Criar", { criando = false }, ocupado = e.ocupado) { nome ->
     vm.criarGrupo(nome) { criando = false; escolhido = it; aba = 0 }
   }
+  if (e.novidades.isNotEmpty()) PainelDeNovidades(e.novidades, vm::fecharNovidades)
   if (e.pedirIa) ConviteIa(e.nano, { vm.baixarNano() }, { vm.baixarModelo(it) }, vm::adiarIa)
 }
 

@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.util.Base64
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -39,6 +40,12 @@ class Fotos(private val pasta: File, private val baixar: suspend (List<String>) 
     }
     versoes.mapNotNull { v -> runCatching { abrir(arquivo(v.pessoa, v.em).readBytes()) }.getOrNull()?.let { v.pessoa to it } }.toMap()
   }
+
+  /** A foto que já está no aparelho, sem ir à rede. */
+  fun guardada(pessoa: String): Bitmap? = runCatching {
+    val nome = "$PREFIXO${pessoa.filter { it.isLetterOrDigit() || it == '-' }}-"
+    pasta.listFiles { a -> a.name.startsWith(nome) }?.firstOrNull()?.readBytes()?.let(::abrir)?.asAndroidBitmap()
+  }.getOrNull()
 
   private fun arquivo(pessoa: String, em: String) =
     File(pasta, "$PREFIXO${pessoa.filter { it.isLetterOrDigit() || it == '-' }}-${em.filter(Char::isDigit)}.jpg")
