@@ -52,6 +52,10 @@ Aplicadas pelo editor SQL, em uma transação. Esquema igual ao testado em 9 de 
 - **Supabase:** provedor Google ligado, só com o ID do cliente Web. Sem chave secreta e com checagem de nonce ligada.
 - **Cadastro:** aberto, mas o gancho *Before User Created* (`private.before_user_created`, migração 11) só deixa nascer
   conta por Google. **Nunca desligar o gancho com o cadastro aberto.** As contas de teste por e-mail continuam entrando.
-- **Estado da tela de consentimento:** em teste. Só entra quem estiver em *Público-alvo > Usuários de teste* (até 100).
-  Para abrir a qualquer conta, o Google exige página inicial e política de privacidade públicas.
+- **Estado da tela de consentimento:** em produção desde 2026-11-29. Qualquer conta Google entra, sem lista de usuários
+  de teste. Só escopos básicos, então o Google não exige verificação e o limite de 100 não se aplica. A marca (nome e
+  logotipo) não foi verificada e pode não aparecer na tela do Google. Não subir logotipo sem passar pela verificação.
+- **Site público:** https://rikudai.github.io/karma-site/ (repositório público `Rikudai/karma-site`, sem código do app), com
+  a política de privacidade. Mudou o dado que o app coleta, com quem compartilha ou por quanto tempo guarda: atualize-a
+  junto. Ela promete atender pedidos de exclusão em até 15 dias após confirmar a conta; os pedidos chegam nos Issues.
 - Nunca pôr a chave secreta do cliente (`GOCSPX…`) no app ou no Git. O login nativo não usa.
