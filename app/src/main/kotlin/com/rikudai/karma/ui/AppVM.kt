@@ -6,8 +6,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rikudai.karma.dados.Conclusao
+import com.rikudai.karma.dados.CredencialGoogle
 import com.rikudai.karma.dados.Evento
 import com.rikudai.karma.dados.Fotos
+import com.rikudai.karma.dados.LoginGoogle
 import com.rikudai.karma.dados.Painel
 import com.rikudai.karma.dados.Proxima
 import com.rikudai.karma.dados.Realizada
@@ -67,6 +69,7 @@ class AppVM(app: Application) : AndroidViewModel(app), Acoes {
   private val g = app.grafo
   private val _estado = MutableStateFlow(Estado())
   val estado = _estado.asStateFlow()
+  private var tentouFotoGoogle = false
   private val _recados = Channel<String>(Channel.BUFFERED)
   val recados = _recados.receiveAsFlow()
 
@@ -124,6 +127,7 @@ class AppVM(app: Application) : AndroidViewModel(app), Acoes {
   private suspend fun fechar() {
     g.cache.limpar()
     g.avisos.limpar()
+    tentouFotoGoogle = false
     _estado.value = Estado(sessao = Sessao.FORA)
   }
 
@@ -149,6 +153,10 @@ class AppVM(app: Application) : AndroidViewModel(app), Acoes {
       _estado.update { it.copy(painel = p, erro = null, semInternet = false) }
       g.cache.gravar(p) { g.repo.eu == eu }
       if (fotosMudaram) viewModelScope.launch { lerFotos() }
+      if (!tentouFotoGoogle) {
+        tentouFotoGoogle = true
+        viewModelScope.launch { usarFotoDoGoogle(p) }
+      }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Throwable) {
@@ -166,7 +174,25 @@ class AppVM(app: Application) : AndroidViewModel(app), Acoes {
   }
 
   fun entrar(email: String, senha: String) = agir { g.repo.entrar(email, senha) }
-  override fun sair() = agir { g.repo.sair() }
+  fun entrarComGoogle(c: CredencialGoogle) = agir { g.repo.entrarComGoogle(c) }
+  fun avisar(texto: String) { _recados.trySend(texto) }
+  override fun sair() = agir {
+    g.repo.sair()
+    LoginGoogle.esquecer(getApplication())
+  }
+
+  /** No primeiro acesso com Google, usa a foto da conta. */
+  private suspend fun usarFotoDoGoogle(p: Painel) {
+    val url = p.perfil(p.eu)?.fotoGoogle ?: return
+    if (g.preferencias.fotoGoogleJaUsada(p.eu)) return
+    if (p.fotos.none { it.pessoa == p.eu }) {
+      val jpeg = LoginGoogle.foto(url) ?: return
+      if (g.repo.eu != p.eu) return
+      try { g.repo.salvarFoto(jpeg) } catch (e: CancellationException) { throw e } catch (_: Throwable) { return }
+      g.preferencias.marcarFotoGoogle(p.eu)
+      atualizar()
+    } else g.preferencias.marcarFotoGoogle(p.eu)
+  }
 
   override fun criarGrupo(nome: String, depois: (String) -> Unit) {
     var id = ""

@@ -2,6 +2,7 @@ package com.rikudai.karma.ui
 
 import android.Manifest
 import android.os.Build
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -18,7 +19,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -31,7 +35,10 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import com.rikudai.karma.dados.FalhaGoogle
+import com.rikudai.karma.dados.LoginGoogle
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable data object TelaInicio : NavKey
@@ -51,7 +58,26 @@ fun App(vm: AppVM = viewModel()) {
     Box(Modifier.fillMaxSize()) {
       when (e.sessao) {
         Sessao.ABRINDO -> Carregando()
-        Sessao.FORA -> Entrar(e.ocupado) { email, senha -> teclado?.hide(); vm.entrar(email, senha) }
+        Sessao.FORA -> {
+          val atividade = LocalActivity.current
+          val escopo = rememberCoroutineScope()
+          var escolhendo by remember { mutableStateOf(false) }
+          Entrada(e.ocupado || escolhendo, {
+            if (atividade != null && !escolhendo) {
+              escolhendo = true
+              // Preso à tela: girar ou fechar cancela, e a Activity não fica viva no ViewModel.
+              escopo.launch {
+                try {
+                  LoginGoogle.pedir(atividade)?.let(vm::entrarComGoogle)
+                } catch (x: FalhaGoogle) {
+                  vm.avisar(x.recado)
+                } finally {
+                  escolhendo = false
+                }
+              }
+            }
+          }) { EntrarDeTeste(e.ocupado || escolhendo) { email, senha -> teclado?.hide(); vm.entrar(email, senha) } }
+        }
         Sessao.DENTRO -> CompositionLocalProvider(LocalFotos provides e.fotos) { Dentro(e, vm) }
       }
       SnackbarHost(barra, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding())

@@ -21,8 +21,8 @@ class AberturaTest {
   @get:Rule val tela = createAndroidComposeRule<MainActivity>()
 
   @Test fun abreNoLogin() {
-    tela.waitUntilAtLeastOneExists(hasText("Entrar"), 10_000)
-    tela.onNodeWithText("E-mail").assertExists()
+    tela.waitUntilAtLeastOneExists(hasText("Entrar com Google"), 10_000)
+    tela.onNodeWithText("Usar conta de teste").assertExists()
     val app = tela.activity.application as KarmaApp
     assertTrue(app.grafo.repo.eu == null)
     assertTrue(!app.grafo.modelo.pronto)

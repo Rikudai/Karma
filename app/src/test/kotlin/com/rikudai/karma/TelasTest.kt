@@ -42,7 +42,8 @@ import com.rikudai.karma.ia.EstadoModelo
 import com.rikudai.karma.ia.EstadoNano
 import com.rikudai.karma.ui.AgendaDoGrupo
 import com.rikudai.karma.ui.CartaoIa
-import com.rikudai.karma.ui.Entrar
+import com.rikudai.karma.ui.Entrada
+import com.rikudai.karma.ui.EntrarDeTeste
 import com.rikudai.karma.ui.Formulario
 import com.rikudai.karma.ui.FormularioTarefa
 import com.rikudai.karma.ui.MeuPerfil
@@ -104,11 +105,17 @@ class TelasTest {
 
   @Test fun entrar() {
     var dados: Pair<String, String>? = null
-    mostrar("entrar") { Entrar(false) { e, s -> dados = e to s } }
-    tela.onNodeWithText("Entrar").assertIsNotEnabled()
+    var google = 0
+    mostrar("entrar") { Entrada(false, { google++ }) { EntrarDeTeste(false) { e, s -> dados = e to s } } }
+    tela.onNodeWithText("Entrar com Google").performClick()
+    assertEquals(1, google)
+    tela.onNodeWithText("E-mail").assertDoesNotExist()
+    tela.onNodeWithText("Usar conta de teste").performClick()
+    foto("entrar-teste")
+    tela.onNodeWithText("Entrar com a conta de teste").assertIsNotEnabled()
     tela.onNodeWithText("E-mail").performTextInput("a@b.c")
     tela.onNodeWithText("Senha").performTextInput("segredo")
-    tela.onNodeWithText("Entrar").performClick()
+    tela.onNodeWithText("Entrar com a conta de teste").performClick()
     assertEquals("a@b.c" to "segredo", dados)
   }
 

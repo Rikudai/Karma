@@ -14,7 +14,8 @@ pg.types.setTypeParser(1700, Number);
 pg.types.setTypeParser(1082, (v) => v);
 
 const STUB = `
-  create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;`;
+  create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+  create role supabase_auth_admin nologin;`;
 const STUB_DB = `
   create schema auth;
   grant usage on schema auth to anon, authenticated, service_role;

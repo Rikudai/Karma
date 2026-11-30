@@ -15,9 +15,10 @@ android {
     applicationId = "com.rikudai.karma"
     minSdk = 26
     targetSdk = 36
-    versionCode = 2
-    versionName = "0.2.0"
+    versionCode = 3
+    versionName = "0.3.0"
     buildConfigField("String", "SUPABASE_URL", "\"${supabase["url"]}\"")
+    buildConfigField("String", "GOOGLE_CLIENT_ID", "\"${supabase["google"]}\"")
     buildConfigField("String", "SUPABASE_KEY", "\"${supabase["key"]}\"")
   }
   buildTypes {
@@ -69,6 +70,9 @@ dependencies {
   implementation(libs.ktor.okhttp)
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.androidx.work)
+  implementation(libs.credentials)
+  implementation(libs.credentials.play)
+  implementation(libs.googleid)
   implementation(libs.litertlm)
   implementation(libs.genai.prompt)
   debugImplementation(libs.androidx.compose.ui.tooling)

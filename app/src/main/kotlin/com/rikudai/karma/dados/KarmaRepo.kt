@@ -3,7 +3,9 @@ package com.rikudai.karma.dados
 import com.rikudai.karma.ia.Avaliacao
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
@@ -42,6 +44,12 @@ class KarmaRepo(private val sb: SupabaseClient) {
   suspend fun entrar(email: String, senha: String) = sb.auth.signInWith(Email) {
     this.email = email.trim()
     password = senha
+  }
+
+  suspend fun entrarComGoogle(c: CredencialGoogle) = sb.auth.signInWith(IDToken) {
+    idToken = c.token
+    provider = Google
+    nonce = c.nonce
   }
 
   /** Sai mesmo sem internet: se o servidor não responder, apaga a sessão deste aparelho. */
@@ -184,6 +192,11 @@ private val MENSAGENS = mapOf(
   "responsavel_invalido" to "Essa pessoa não está mais no grupo.",
   "foto_invalida" to "Não foi possível usar essa foto. Tente outra.",
   "nao_autenticado" to "Sua sessão expirou. Entre de novo.",
+  "cadastro_so_google" to "Novas contas entram só com Google.",
+  "Bad ID token" to "O Google não confirmou o login. Tente de novo.",
+  "Nonces mismatch" to "O Google não confirmou o login. Tente de novo.",
+  "Passed nonce" to "O Google não confirmou o login. Tente de novo.",
+  "Unacceptable audience" to "Esta versão do app não está liberada para entrar com Google.",
   "invalid_credentials" to "E-mail ou senha incorretos.",
   "Invalid login credentials" to "E-mail ou senha incorretos.",
 )
@@ -193,6 +206,7 @@ fun semInternet(e: Throwable): Boolean =
 
 /** Mensagem para a pessoa. Nunca mostra texto técnico. */
 fun mensagemDe(e: Throwable): String {
+  if (e is FalhaGoogle) return e.recado
   val texto = generateSequence(e) { it.cause }.joinToString(" ") { it.message.orEmpty() + " " + it.toString() }
   return MENSAGENS.entries.firstOrNull { texto.contains(it.key) }?.value
     ?: if (semInternet(e)) "Sem internet. Tente de novo quando a conexão voltar." else "Algo deu errado. Tente de novo."

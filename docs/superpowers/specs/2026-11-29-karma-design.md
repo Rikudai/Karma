@@ -303,6 +303,9 @@ Organização interna do código, bibliotecas auxiliares, textos finais, animaç
 e desenho fino das telas, desde que respeitem as regras acima.
 
 ## 12. Desenvolvimento sem Google e Firebase [U]
+> **Atualização 0.3:** o login Google está feito (Credential Manager com nonce). Detalhes em `docs/supabase.md`.
+> A foto da conta Google vira a primeira foto da pessoa, uma vez só. Firebase, e-mail e push continuam para depois.
+
 Por decisão do usuário, as contas Google e Firebase ficam para depois e os testes usam emulador.
 - **Login:** a versão de depuração tem duas pessoas de teste (e-mail e senha do Supabase). Esse código
   fica só em `src/debug` e não existe na versão final.

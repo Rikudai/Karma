@@ -6,9 +6,9 @@
 
 ## Estado em 2026-11-29: publicado
 
-As 9 migrações estão aplicadas e o esquema é idêntico ao testado (tabela abaixo). Cadastro público por
-e-mail está **desligado** (`disable_signup`); as duas contas de teste foram criadas pelo administrador e as
-senhas ficam só em `.local/contas-de-teste.txt`, fora do Git. Ao ligar o login Google, reabrir o cadastro.
+As 11 migrações estão aplicadas e o esquema é idêntico ao testado. Conta nova só nasce por login Google (ver o fim
+deste arquivo). As duas contas de teste foram criadas pelo administrador e as senhas ficam só em
+`.local/contas-de-teste.txt`, fora do Git. A tabela a seguir é o histórico das migrações 1 a 9.
 
 Avisos de segurança esperados: só `rls_enabled_no_policy`, nível INFO, em `private.invite_quota`,
 `public.device_tokens` e `public.schedule_runs`, que o cliente não lê de propósito.
@@ -28,21 +28,30 @@ SQL com comandos de exclusão pede confirmação de uma pessoa quando vai pelo M
 | restricoes | 83 | `6ddba5aaaead1ee02574d84b9be05511` |
 | titulos | 20 | `fa6184ad7e77165ea71ec0f8891fe993` |
 
-## Migração 10: pendente de aplicação
+## Migrações 10 e 11: aplicadas em 2026-11-29
 
-`20261129000010_responsavel.sql` (responsável, perdida e foto) passou nos testes locais e **ainda não está no
-servidor**. O app 0.2.0 depende dela; o 0.1.0 continua funcionando depois dela. Para aplicar sem token: abrir o
-[editor SQL do projeto](https://supabase.com/dashboard/project/qsjrvbwmveeivnequmxj/sql/new), colar o arquivo inteiro
-e clicar em Run. Depois, `fingerprint.sql` deve dar:
+Aplicadas pelo editor SQL, em uma transação. Esquema igual ao testado em 9 de 9 impressões digitais:
 
 | kind | n | md5 |
 |---|---|---|
 | acessos | 14 | `23a48700870dc398f3f20e2ef1ea6c04` |
 | colunas | 134 | `853af1a974f514765b6fee8415781003` |
 | execucao | 52 | `433f225c0b7bb0f6e6c0edbeda7de724` |
-| funcoes | 94 | `b674c64254fc269738fd594b1755c034` |
+| funcoes | 95 | `a67c6421893797916e756a7cc7e0e05d` |
 | gatilhos | 3 | `944fdcccfb51a2c26ae5912abe4361bb` |
 | indices | 49 | `11dbb0431f4661d39a21f32ae6421dd6` |
 | politicas | 15 | `02f5025f1368be804574a72ed3ee4cf4` |
 | restricoes | 88 | `cc2f2faa1958bfd6319c17c5b7066b1a` |
 | titulos | 20 | `fa6184ad7e77165ea71ec0f8891fe993` |
+
+## Login com Google
+
+- **Google Cloud:** projeto `karma-516223`, gratuito e sem faturamento. Cliente Web "Karma servidor (Supabase)" e cliente
+  Android "Karma Android (chave deste PC)", com `com.rikudai.karma` e o SHA-1 da chave de depuração deste PC.
+  Outra chave de assinatura (Play Store, outro PC) exige **outro** cliente Android com o SHA-1 dela.
+- **Supabase:** provedor Google ligado, só com o ID do cliente Web. Sem chave secreta e com checagem de nonce ligada.
+- **Cadastro:** aberto, mas o gancho *Before User Created* (`private.before_user_created`, migração 11) só deixa nascer
+  conta por Google. **Nunca desligar o gancho com o cadastro aberto.** As contas de teste por e-mail continuam entrando.
+- **Estado da tela de consentimento:** em teste. Só entra quem estiver em *Público-alvo > Usuários de teste* (até 100).
+  Para abrir a qualquer conta, o Google exige página inicial e política de privacidade públicas.
+- Nunca pôr a chave secreta do cliente (`GOCSPX…`) no app ou no Git. O login nativo não usa.

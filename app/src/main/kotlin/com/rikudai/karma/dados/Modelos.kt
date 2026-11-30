@@ -20,8 +20,10 @@ data class Perfil(
   @SerialName("quiet_end") val silencioAte: String = "07:00:00",
   @SerialName("active_title") val titulo: String? = null,
   @SerialName("active_title_alt") val tituloAlt: Boolean = false,
+  /** Foto da conta Google, usada só para oferecer a primeira foto da pessoa. */
+  @SerialName("photo_url") val fotoGoogle: String? = null,
 ) {
-  companion object { const val COLUNAS = "id,name,tz,quiet_start,quiet_end,active_title,active_title_alt" }
+  companion object { const val COLUNAS = "id,name,tz,quiet_start,quiet_end,active_title,active_title_alt,photo_url" }
 }
 
 @Serializable
