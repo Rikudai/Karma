@@ -6,7 +6,7 @@
 
 ## Estado em 2026-11-29: publicado
 
-As 11 migrações estão aplicadas e o esquema é idêntico ao testado. Conta nova só nasce por login Google (ver o fim
+As 13 migrações estão aplicadas e o esquema é idêntico ao testado. Conta nova só nasce por login Google (ver o fim
 deste arquivo). As duas contas de teste foram criadas pelo administrador e as senhas ficam só em
 `.local/contas-de-teste.txt`, fora do Git. A tabela a seguir é o histórico das migrações 1 a 9.
 
@@ -43,6 +43,23 @@ Aplicadas pelo editor SQL, em uma transação. Esquema igual ao testado em 9 de 
 | politicas | 15 | `02f5025f1368be804574a72ed3ee4cf4` |
 | restricoes | 88 | `cc2f2faa1958bfd6319c17c5b7066b1a` |
 | titulos | 20 | `fa6184ad7e77165ea71ec0f8891fe993` |
+
+## Migrações 12 e 13: aplicadas em 2026-11-30
+
+Aplicadas pelo editor SQL, em uma transação. Esquema igual ao testado em 9 de 9 impressões digitais. O app 0.3.0 continua
+funcionando; o 0.4.0 exige as duas.
+
+| kind | n | md5 |
+|---|---|---|
+| acessos | 14 | `23a48700870dc398f3f20e2ef1ea6c04` |
+| colunas | 136 | `93d8845afda6e9c722aaaa918c14b5d3` |
+| execucao | 54 | `5d63e9bae35a7e48cb434b83c79de603` |
+| funcoes | 98 | `fd5fc65fd645bf2544eb147be85c48f1` |
+| gatilhos | 3 | `944fdcccfb51a2c26ae5912abe4361bb` |
+| indices | 49 | `11dbb0431f4661d39a21f32ae6421dd6` |
+| politicas | 15 | `02f5025f1368be804574a72ed3ee4cf4` |
+| restricoes | 90 | `53e92fb9363c88c89c27e7bc94fa4ace` |
+| titulos | 47 | `398587ef3b96e822a7dd45693215d59e` |
 
 ## Login com Google
 

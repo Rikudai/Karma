@@ -18,7 +18,7 @@ criar tarefa, trocar de grupo. Nada é salvo: ao sair da prévia, volta ao come�
 7. Passe o mouse sobre a prévia **1. App** e clique no botão de modo interativo (**Interactive Mode**).
 8. Use o mouse como dedo. Para sair, clique em **Stop Interactive Mode**.
 
-As outras prévias mostram o tema claro, a letra em 200%, o convite da IA e o pacote de ícones. Ao mudar uma cor
+As outras prévias mostram o tema claro, a letra em 200%, o convite da IA, o pacote de ícones e os rostos de karma. Ao mudar uma cor
 em `ui/Tema.kt`, a prévia muda junto.
 
 Não funciona na prévia: servidor, notificações, escolher foto e IA. Criar grupo e lista usa um diálogo com

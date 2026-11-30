@@ -132,6 +132,13 @@ Cada pessoa escolhe um título desbloqueado para aparecer abaixo do nome [U]. T�
 | Lenda | 5000 pontos ganhos no total |
 | Volta por cima | de Desleixado a Gente Boa |
 
+Desde a 0.4.0 [U] são 47 títulos em três níveis: 19 clássicos, 17 zoeiros e 11 lendários (a lista está na migração 12). Cada um
+tem medalha própria, e o título em uso aparece ao lado do nome na lista de tarefas. Perder tarefa também pode dar título.
+
+### 3.7.1 Divisão dos pontos [U]
+Tarefa sem responsável, ao ser concluída, divide o valor do momento por igual entre todos que estão no grupo, cortado no
+centavo. Só quem concluiu registra a realizada, abate 5% do negativo e conta o dia [C]. Com responsável, ganha quem conclui.
+
 ### 3.8 Tarefas agendadas e recorrentes [U]
 Exemplo: toda terça de manhã nasce "Tirar o lixo", que vale até as 23:59 daquele dia.
 
@@ -142,7 +149,7 @@ Exemplo: toda terça de manhã nasce "Tirar o lixo", que vale até as 23:59 daqu
 - Início: manhã 8h, tarde 13h, noite 19h ou hora exata [C].
 - Término: hora do mesmo dia (23:59 sugerido), N horas após o início, ou sem prazo. Com prazo, o mínimo
   segue 1 h e o máximo 30 dias. "23:59" vale até 23:59:59 [C].
-- No início, o servidor cria uma tarefa comum: entra na lista, avisa todos, inclusive quem agendou [C],
+- No início, o servidor cria uma tarefa comum: entra na lista, avisa todos menos quem agendou [U],
   e segue as seções 3.2 a 3.5. Os pontos caem a partir do início, não da criação do agendamento.
 - Cada ocorrência leva o responsável do agendamento. Sem responsável, perde quem estava no grupo quando ela nasceu.
 - Cada ocorrência nasce uma única vez, por chave única (agendamento, data). Se o servidor atrasar, ela
@@ -172,6 +179,15 @@ Exemplo: toda terça de manhã nasce "Tirar o lixo", que vale até as 23:59 daqu
   convite recebido [C].
 - Horário de silêncio padrão das 22h às 7h: chegam sem som [C]. Canais separados por tipo.
 - O Android pode atrasar avisos silenciosos em modo Soneca. Os com som usam prioridade alta.
+
+- Resumo das tarefas abertas de manhã (8h) e à tardinha (18h), com horário ajustável; sem tarefa aberta, não avisa [U].
+- Cada pessoa liga e desliga cada tipo de aviso em Ajustes, por aparelho. Quem cria a tarefa não é avisado dela [U].
+
+## 5.1 Atualização
+A versão do GitHub procura a publicação mais nova ao abrir (`releases/latest`), confere SHA-256, pacote, assinatura e número,
+e pede a instalação ao Android [U]. A versão `release` (Play Store) não tem isso. Para publicar: subir `versionCode` e
+`versionName`, acrescentar a entrada em `NOVIDADES`, e criar a publicação `vX.Y.Z` (sem pré-lançamento) com
+`karma-X.Y.Z-teste.apk`, assinado com a mesma chave.
 
 ## 6. IA local
 Ordem em cada aparelho [U, com detalhes C]:
