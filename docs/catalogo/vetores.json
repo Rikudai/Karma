@@ -1,0 +1,1266 @@
+[
+{
+"frase": "levar o lixo bem pesado pra fora",
+"tipo": "limpeza",
+"receita": {
+"objetos": [
+"lixo"
+],
+"verbo": "levar",
+"mods": [
+{
+"id": "pesado",
+"grau": 1.5
+}
+]
+},
+"faixa": [
+20,
+75
+],
+"motor": "palavras"
+},
+{
+"frase": "tirar o lixo reciclável, não está pesado",
+"tipo": "limpeza",
+"receita": {
+"objetos": [
+"lixo",
+"reciclavel"
+],
+"verbo": "tirar",
+"mods": [
+{
+"id": "reciclavel",
+"grau": 1.0
+}
+]
+},
+"faixa": [
+14,
+73
+],
+"motor": "palavras"
+},
+{
+"frase": "lixu do banheiro nojento",
+"tipo": "limpeza",
+"receita": {
+"objetos": [
+"lixo do banheiro"
+],
+"verbo": null,
+"mods": [
+{
+"id": "nojento",
+"grau": 1.0
+}
+]
+},
+"faixa": [
+15,
+70
+],
+"motor": "palavras"
+},
+{
+"frase": "passar pano na casa intera",
+"tipo": "limpeza",
+"receita": {
+"objetos": [
+"pano na casa"
+],
+"verbo": "passar",
+"mods": [
+{
+"id": "varios_comodos",
+"grau": 1.0
+}
+]
+},
+"faixa": [
+43,
+60
+],
+"motor": "palavras"
+},
+{
+"frase": "louça do churrasco",
+"tipo": "cozinha",
+"receita": {
+"objetos": [
+"louca",
+"churrasco"
+],
+"verbo": null,
+"mods": [
+{
+"id": "evento",
+"grau": 1.0
+}
+]
+},
+"faixa": [
+35,
+55
+],
+"motor": "palavras"
+},
+{
+"frase": "guardar a louça",
+"tipo": "cozinha",
+"receita": {
+"objetos": [
+"louca"
+],
+"verbo": "guardar",
+"mods": []
+},
+"faixa": [
+9,
+20
+],
+"motor": "palavras"
+},
+{
+"frase": "lavr a louca",
+"tipo": "cozinha",
+"receita": {
+"objetos": [
+"louca"
+],
+"verbo": "lavar",
+"mods": []
+},
+"faixa": [
+12,
+25
+],
+"motor": "palavras"
+},
+{
+"frase": "trocar a lâmpada do quarto rapidinho",
+"tipo": "manutencao",
+"receita": {
+"objetos": [
+"lampada",
+"quarto"
+],
+"verbo": "trocar",
+"mods": [
+{
+"id": "rapido",
+"grau": 1.0
+}
+]
+},
+"faixa": [
+8,
+18
+],
+"motor": "palavras"
+},
+{
+"frase": "algo bem pesado",
+"tipo": "outros",
+"receita": {
+"objetos": [],
+"verbo": null,
+"mods": [
+{
+"id": "pesado",
+"grau": 1.5
+}
+]
+},
+"faixa": [
+20,
+55
+],
+"motor": "palavras"
+},
+{
+"frase": "xyzzy qwerty",
+"tipo": "outros",
+"receita": {
+"objetos": [],
+"verbo": null,
+"mods": []
+},
+"faixa": [
+1,
+100
+],
+"motor": "sorte"
+},
+{
+"frase": "faxina na casa toda com ajuda",
+"tipo": "familia",
+"receita": {
+"objetos": [
+"faxina na casa"
+],
+"verbo": "ajudar",
+"mods": [
+{
+"id": "com_ajuda",
+"grau": 1.0
+}
+]
+},
+"faixa": [
+42,
+64
+],
+"motor": "palavras"
+},
+{
+"frase": "aspirar o tapete cheio de pelo de cachorro",
+"tipo": "limpeza",
+"receita": {
+"objetos": [
+"tapete",
+"cachorro"
+],
+"verbo": "aspirar",
+"mods": [
+{
+"id": "pelos",
+"grau": 1.0
+}
+]
+},
+"faixa": [
+30,
+48
+],
+"motor": "palavras"
+},
+{
+"frase": "marcar consulta no dentista",
+"tipo": "saude",
+"receita": {
+"objetos": [
+"consulta",
+"dentista"
+],
+"verbo": "marcar",
+"mods": []
+},
+"faixa": [
+15,
+21
+],
+"motor": "palavras"
+},
+{
+"frase": "estudar",
+"tipo": "estudo",
+"receita": {
+"objetos": [],
+"verbo": "estudar",
+"mods": []
+},
+"faixa": [
+25,
+40
+],
+"motor": "palavras"
+},
+{
+"frase": "lavar a louça do jantar",
+"tipo": "cozinha",
+"receita": {
+"objetos": [
+"louca do jantar"
+],
+"verbo": "lavar",
+"mods": []
+},
+"faixa": [
+12,
+25
+],
+"motor": "palavras"
+},
+{
+"frase": "tirar o lixo",
+"tipo": "limpeza",
+"receita": {
+"objetos": [
+"lixo"
+],
+"verbo": "tirar",
+"mods": []
+},
+"faixa": [
+5,
+60
+],
+"motor": "palavras"
+},
+{
+"frase": "varrer a sala",
+"tipo": "limpeza",
+"receita": {
+"objetos": [
+"sala"
+],
+"verbo": "varrer",
+"mods": []
+},
+"faixa": [
+12,
+23
+],
+"motor": "palavras"
+},
+{
+"frase": "passar pano na casa toda",
+"tipo": "limpeza",
+"receita": {
+"objetos": [
+"pano na casa"
+],
+"verbo": "passar",
+"mods": [
+{
+"id": "varios_comodos",
+"grau": 1.0
+}
+]
+},
+"faixa": [
+43,
+60
+],
+"motor": "palavras"
+},
+{
+"frase": "limpar o banheiro",
+"tipo": "limpeza",
+"receita": {
+"objetos": [
+"banheiro"
+],
+"verbo": "limpar",
+"mods": []
+},
+"faixa": [
+30,
+50
+],
+"motor": "palavras"
+},
+{
+"frase": "lavar o quintal",
+"tipo": "limpeza",
+"receita": {
+"objetos": [
+"quintal"
+],
+"verbo": "lavar",
+"mods": []
+},
+"faixa": [
+40,
+65
+],
+"motor": "palavras"
+},
+{
+"frase": "aspirar o sofá",
+"tipo": "limpeza",
+"receita": {
+"objetos": [
+"sofa"
+],
+"verbo": "aspirar",
+"mods": []
+},
+"faixa": [
+8,
+18
+],
+"motor": "palavras"
+},
+{
+"frase": "limpar os vidros das janelas",
+"tipo": "limpeza",
+"receita": {
+"objetos": [
+"vidro",
+"janela"
+],
+"verbo": "limpar",
+"mods": []
+},
+"faixa": [
+33,
+53
+],
+"motor": "palavras"
+},
+{
+"frase": "faxina completa no apartamento",
+"tipo": "limpeza",
+"receita": {
+"objetos": [
+"faxina completa",
+"apartamento"
+],
+"verbo": null,
+"mods": []
+},
+"faixa": [
+72,
+100
+],
+"motor": "palavras"
+},
+{
+"frase": "limpar a geladeira por dentro",
+"tipo": "cozinha",
+"receita": {
+"objetos": [
+"geladeira"
+],
+"verbo": "limpar",
+"mods": []
+},
+"faixa": [
+35,
+55
+],
+"motor": "palavras"
+},
+{
+"frase": "fazer o almoço de domingo",
+"tipo": "cozinha",
+"receita": {
+"objetos": [
+"almoco de domingo"
+],
+"verbo": "fazer",
+"mods": []
+},
+"faixa": [
+35,
+60
+],
+"motor": "palavras"
+},
+{
+"frase": "fazer café",
+"tipo": "cozinha",
+"receita": {
+"objetos": [
+"cafe"
+],
+"verbo": "fazer",
+"mods": []
+},
+"faixa": [
+6,
+6
+],
+"motor": "palavras"
+},
+{
+"frase": "preparar marmitas da semana",
+"tipo": "cozinha",
+"receita": {
+"objetos": [
+"marmita"
+],
+"verbo": "preparar",
+"mods": []
+},
+"faixa": [
+20,
+30
+],
+"motor": "palavras"
+},
+{
+"frase": "descongelar a carne",
+"tipo": "cozinha",
+"receita": {
+"objetos": [
+"carne"
+],
+"verbo": "descongelar",
+"mods": []
+},
+"faixa": [
+7,
+10
+],
+"motor": "palavras"
+},
+{
+"frase": "limpar o fogão",
+"tipo": "cozinha",
+"receita": {
+"objetos": [
+"fogao"
+],
+"verbo": "limpar",
+"mods": []
+},
+"faixa": [
+25,
+40
+],
+"motor": "palavras"
+},
+{
+"frase": "guardar a louça",
+"tipo": "cozinha",
+"receita": {
+"objetos": [
+"louca"
+],
+"verbo": "guardar",
+"mods": []
+},
+"faixa": [
+9,
+20
+],
+"motor": "palavras"
+},
+{
+"frase": "colocar roupa na máquina",
+"tipo": "lavanderia",
+"receita": {
+"objetos": [
+"roupa na maquina"
+],
+"verbo": "colocar",
+"mods": [
+{
+"id": "maquina_faz",
+"grau": 1.0
+}
+]
+},
+"faixa": [
+6,
+16
+],
+"motor": "palavras"
+},
+{
+"frase": "estender a roupa no varal",
+"tipo": "lavanderia",
+"receita": {
+"objetos": [
+"roupa",
+"varal"
+],
+"verbo": "estender",
+"mods": []
+},
+"faixa": [
+12,
+22
+],
+"motor": "palavras"
+},
+{
+"frase": "passar as camisas",
+"tipo": "lavanderia",
+"receita": {
+"objetos": [
+"camisa"
+],
+"verbo": "passar",
+"mods": []
+},
+"faixa": [
+20,
+40
+],
+"motor": "palavras"
+},
+{
+"frase": "dobrar e guardar as roupas",
+"tipo": "lavanderia",
+"receita": {
+"objetos": [
+"roupa"
+],
+"verbo": "dobrar",
+"mods": []
+},
+"faixa": [
+11,
+21
+],
+"motor": "palavras"
+},
+{
+"frase": "lavar os tênis na mão",
+"tipo": "lavanderia",
+"receita": {
+"objetos": [
+"tenis"
+],
+"verbo": "lavar",
+"mods": [
+{
+"id": "a_mao",
+"grau": 1.0
+}
+]
+},
+"faixa": [
+30,
+43
+],
+"motor": "palavras"
+},
+{
+"frase": "trocar a roupa de cama",
+"tipo": "lavanderia",
+"receita": {
+"objetos": [
+"roupa de cama"
+],
+"verbo": "trocar",
+"mods": []
+},
+"faixa": [
+10,
+18
+],
+"motor": "palavras"
+},
+{
+"frase": "fazer as compras do mês no mercado",
+"tipo": "compras",
+"receita": {
+"objetos": [
+"compra do mes",
+"mercado"
+],
+"verbo": "fazer",
+"mods": []
+},
+"faixa": [
+45,
+81
+],
+"motor": "palavras"
+},
+{
+"frase": "comprar pão",
+"tipo": "cozinha",
+"receita": {
+"objetos": [
+"pao"
+],
+"verbo": "comprar",
+"mods": []
+},
+"faixa": [
+6,
+12
+],
+"motor": "palavras"
+},
+{
+"frase": "comprar ração na loja",
+"tipo": "animais",
+"receita": {
+"objetos": [
+"racao",
+"loja"
+],
+"verbo": "comprar",
+"mods": []
+},
+"faixa": [
+10,
+15
+],
+"motor": "palavras"
+},
+{
+"frase": "passar na farmácia e comprar remédio",
+"tipo": "compras",
+"receita": {
+"objetos": [
+"farmacia",
+"remedio"
+],
+"verbo": "passar",
+"mods": []
+},
+"faixa": [
+10,
+17
+],
+"motor": "palavras"
+},
+{
+"frase": "comprar presente de aniversário da mãe",
+"tipo": "compras",
+"receita": {
+"objetos": [
+"presente de aniversario",
+"mae"
+],
+"verbo": "comprar",
+"mods": []
+},
+"faixa": [
+18,
+41
+],
+"motor": "palavras"
+},
+{
+"frase": "arrumar a cama",
+"tipo": "organizacao",
+"receita": {
+"objetos": [
+"a cama"
+],
+"verbo": "arrumar",
+"mods": []
+},
+"faixa": [
+5,
+5
+],
+"motor": "palavras"
+},
+{
+"frase": "organizar o guarda-roupa",
+"tipo": "organizacao",
+"receita": {
+"objetos": [
+"guarda-roupa"
+],
+"verbo": "organizar",
+"mods": []
+},
+"faixa": [
+45,
+75
+],
+"motor": "palavras"
+},
+{
+"frase": "arrumar a despensa",
+"tipo": "organizacao",
+"receita": {
+"objetos": [
+"despensa"
+],
+"verbo": "arrumar",
+"mods": []
+},
+"faixa": [
+25,
+45
+],
+"motor": "palavras"
+},
+{
+"frase": "separar roupas para doação",
+"tipo": "lavanderia",
+"receita": {
+"objetos": [
+"roupa",
+"doacao"
+],
+"verbo": "separar",
+"mods": []
+},
+"faixa": [
+22,
+39
+],
+"motor": "palavras"
+},
+{
+"frase": "organizar a mesa do escritório",
+"tipo": "cozinha",
+"receita": {
+"objetos": [
+"mesa",
+"escritorio"
+],
+"verbo": "organizar",
+"mods": []
+},
+"faixa": [
+11,
+20
+],
+"motor": "palavras"
+},
+{
+"frase": "trocar a lâmpada do quarto",
+"tipo": "manutencao",
+"receita": {
+"objetos": [
+"lampada",
+"quarto"
+],
+"verbo": "trocar",
+"mods": []
+},
+"faixa": [
+13,
+23
+],
+"motor": "palavras"
+},
+{
+"frase": "consertar a torneira pingando",
+"tipo": "manutencao",
+"receita": {
+"objetos": [
+"torneira"
+],
+"verbo": "consertar",
+"mods": []
+},
+"faixa": [
+25,
+50
+],
+"motor": "palavras"
+},
+{
+"frase": "pintar a parede da sala",
+"tipo": "manutencao",
+"receita": {
+"objetos": [
+"parede",
+"sala"
+],
+"verbo": "pintar",
+"mods": []
+},
+"faixa": [
+75,
+100
+],
+"motor": "palavras"
+},
+{
+"frase": "desentupir o ralo do banheiro",
+"tipo": "manutencao",
+"receita": {
+"objetos": [
+"ralo",
+"banheiro"
+],
+"verbo": "desentupir",
+"mods": []
+},
+"faixa": [
+39,
+63
+],
+"motor": "palavras"
+},
+{
+"frase": "montar a estante nova",
+"tipo": "limpeza",
+"receita": {
+"objetos": [
+"estante"
+],
+"verbo": "montar",
+"mods": []
+},
+"faixa": [
+25,
+45
+],
+"motor": "palavras"
+},
+{
+"frase": "trocar o botijão de gás",
+"tipo": "manutencao",
+"receita": {
+"objetos": [
+"botijao de gas"
+],
+"verbo": "trocar",
+"mods": []
+},
+"faixa": [
+10,
+20
+],
+"motor": "palavras"
+},
+{
+"frase": "calibrar os pneus do carro",
+"tipo": "manutencao",
+"receita": {
+"objetos": [
+"pneu do carro"
+],
+"verbo": "calibrar",
+"mods": []
+},
+"faixa": [
+7,
+25
+],
+"motor": "palavras"
+},
+{
+"frase": "passear com o cachorro",
+"tipo": "animais",
+"receita": {
+"objetos": [
+"cachorro"
+],
+"verbo": "passear com",
+"mods": []
+},
+"faixa": [
+23,
+43
+],
+"motor": "palavras"
+},
+{
+"frase": "dar banho no cachorro",
+"tipo": "animais",
+"receita": {
+"objetos": [
+"cachorro"
+],
+"verbo": "dar banho no",
+"mods": []
+},
+"faixa": [
+35,
+60
+],
+"motor": "palavras"
+},
+{
+"frase": "limpar a caixa de areia do gato",
+"tipo": "animais",
+"receita": {
+"objetos": [
+"caixa de areia",
+"gato"
+],
+"verbo": "limpar",
+"mods": []
+},
+"faixa": [
+25,
+32
+],
+"motor": "palavras"
+},
+{
+"frase": "regar as plantas",
+"tipo": "animais",
+"receita": {
+"objetos": [
+"planta"
+],
+"verbo": "regar",
+"mods": []
+},
+"faixa": [
+11,
+24
+],
+"motor": "palavras"
+},
+{
+"frase": "levar o gato ao veterinário",
+"tipo": "animais",
+"receita": {
+"objetos": [
+"gato",
+"veterinario"
+],
+"verbo": "levar",
+"mods": []
+},
+"faixa": [
+47,
+78
+],
+"motor": "palavras"
+},
+{
+"frase": "colocar comida para os gatos",
+"tipo": "animais",
+"receita": {
+"objetos": [
+"comida para os gatos"
+],
+"verbo": "colocar",
+"mods": []
+},
+"faixa": [
+5,
+5
+],
+"motor": "palavras"
+},
+{
+"frase": "buscar as crianças na escola",
+"tipo": "familia",
+"receita": {
+"objetos": [
+"crianca",
+"escola"
+],
+"verbo": "buscar",
+"mods": []
+},
+"faixa": [
+13,
+28
+],
+"motor": "palavras"
+},
+{
+"frase": "ajudar o filho com a lição de casa",
+"tipo": "familia",
+"receita": {
+"objetos": [
+"licao de casa",
+"filho"
+],
+"verbo": "ajudar",
+"mods": []
+},
+"faixa": [
+28,
+48
+],
+"motor": "palavras"
+},
+{
+"frase": "ligar para a avó",
+"tipo": "familia",
+"receita": {
+"objetos": [
+"avo"
+],
+"verbo": "ligar",
+"mods": []
+},
+"faixa": [
+11,
+21
+],
+"motor": "palavras"
+},
+{
+"frase": "planejar o jantar de aniversário de namoro",
+"tipo": "familia",
+"receita": {
+"objetos": [
+"aniversario de namoro",
+"jantar"
+],
+"verbo": "planejar",
+"mods": []
+},
+"faixa": [
+23,
+50
+],
+"motor": "palavras"
+},
+{
+"frase": "pagar a conta de luz",
+"tipo": "financas",
+"receita": {
+"objetos": [
+"conta de luz"
+],
+"verbo": "pagar",
+"mods": []
+},
+"faixa": [
+5,
+5
+],
+"motor": "palavras"
+},
+{
+"frase": "declarar o imposto de renda",
+"tipo": "financas",
+"receita": {
+"objetos": [
+"imposto de renda"
+],
+"verbo": "declarar",
+"mods": []
+},
+"faixa": [
+60,
+90
+],
+"motor": "palavras"
+},
+{
+"frase": "renovar a carteira de motorista",
+"tipo": "financas",
+"receita": {
+"objetos": [
+"carteira de motorista"
+],
+"verbo": "renovar",
+"mods": []
+},
+"faixa": [
+45,
+70
+],
+"motor": "palavras"
+},
+{
+"frase": "fazer a planilha de gastos do mês",
+"tipo": "financas",
+"receita": {
+"objetos": [
+"gastos do mes",
+"planilha"
+],
+"verbo": "fazer",
+"mods": []
+},
+"faixa": [
+17,
+29
+],
+"motor": "palavras"
+},
+{
+"frase": "marcar consulta no dentista",
+"tipo": "saude",
+"receita": {
+"objetos": [
+"consulta",
+"dentista"
+],
+"verbo": "marcar",
+"mods": []
+},
+"faixa": [
+15,
+21
+],
+"motor": "palavras"
+},
+{
+"frase": "ir à academia",
+"tipo": "saude",
+"receita": {
+"objetos": [
+"academia"
+],
+"verbo": "ir",
+"mods": []
+},
+"faixa": [
+30,
+55
+],
+"motor": "palavras"
+},
+{
+"frase": "tomar o remédio da noite",
+"tipo": "saude",
+"receita": {
+"objetos": [
+"remedio"
+],
+"verbo": "tomar",
+"mods": []
+},
+"faixa": [
+9,
+13
+],
+"motor": "palavras"
+},
+{
+"frase": "fazer exame de sangue",
+"tipo": "saude",
+"receita": {
+"objetos": [
+"exame de sangue"
+],
+"verbo": "fazer",
+"mods": []
+},
+"faixa": [
+25,
+45
+],
+"motor": "palavras"
+},
+{
+"frase": "estudar inglês por 1 hora",
+"tipo": "estudo",
+"receita": {
+"objetos": [
+"ingles"
+],
+"verbo": "estudar",
+"mods": []
+},
+"faixa": [
+25,
+40
+],
+"motor": "palavras"
+},
+{
+"frase": "terminar o relatório do trabalho",
+"tipo": "estudo",
+"receita": {
+"objetos": [
+"relatorio",
+"trabalho"
+],
+"verbo": "terminar",
+"mods": []
+},
+"faixa": [
+48,
+88
+],
+"motor": "palavras"
+},
+{
+"frase": "ler 20 páginas do livro",
+"tipo": "estudo",
+"receita": {
+"objetos": [
+"paginas",
+"livro"
+],
+"verbo": "ler",
+"mods": []
+},
+"faixa": [
+13,
+26
+],
+"motor": "palavras"
+}
+]

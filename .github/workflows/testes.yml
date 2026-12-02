@@ -1,0 +1,47 @@
+# Compila o app e roda os testes de unidade e do banco. Não gera o APK publicado: ele é assinado no PC de quem publica.
+name: Testes
+
+on:
+  push:
+    branches: [main, 'versao-*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Testes de unidade
+        run: ./gradlew :app:testDebugUnitTest --continue
+      - name: Relatório
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-app
+          path: app/build/reports/tests
+          retention-days: 7
+
+  banco:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: supabase/tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
