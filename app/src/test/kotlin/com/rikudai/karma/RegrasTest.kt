@@ -4,25 +4,23 @@ import com.rikudai.karma.avisos.textoDe
 import com.rikudai.karma.dados.Aviso
 import com.rikudai.karma.dados.mensagemDe
 import com.rikudai.karma.dominio.Categoria
-import com.rikudai.karma.dominio.Motor
 import com.rikudai.karma.dominio.Regras
 import com.rikudai.karma.dominio.Tipo
 import com.rikudai.karma.dominio.comSinal
 import com.rikudai.karma.dominio.diaPorExtenso
 import com.rikudai.karma.dominio.tempoRestante
-import com.rikudai.karma.ia.Avaliacao
-import com.rikudai.karma.ia.AvaliadorDeTarefa
-import com.rikudai.karma.ia.AvaliadorEmOrdem
-import com.rikudai.karma.ia.AvaliadorPorRegras
-import com.rikudai.karma.ia.Prompt
+import com.rikudai.karma.dados.LinhaPlacar
+import com.rikudai.karma.dados.Temporada
+import com.rikudai.karma.palavras.Detector
+import com.rikudai.karma.ui.AjustesDaNota
 import com.rikudai.karma.ui.Formulario
+import com.rikudai.karma.ui.faltaParaReset
+import com.rikudai.karma.ui.nota
 import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -66,51 +64,49 @@ class RegrasTest {
     assertEquals("+20", comSinal(19.6)); assertEquals("−5", comSinal(-5.0)); assertEquals("0", comSinal(0.2))
   }
 
-  @Test fun respostaDaIa() {
-    val ok = """{"tipo":"cozinha","esforco":2,"duracao":3,"desagrado":3}"""
-    assertEquals(Avaliacao(Tipo.COZINHA, 2, 3, 3, Motor.GEMMA), Prompt.ler("Claro! ```json\n$ok\n```", Motor.GEMMA))
-    listOf("", "não sei", """{"tipo":"voar","esforco":2,"duracao":3,"desagrado":3}""", """{"tipo":"cozinha","esforco":9,"duracao":3,"desagrado":3}""",
-      """{"tipo":"cozinha","esforco":2,"duracao":0,"desagrado":3}""", """{"tipo":"cozinha","esforco":2}""", """{"tipo":"cozinha"""")
-      .forEach { assertNull(it, Prompt.ler(it, Motor.GEMMA)) }
-    val esquema = Json.parseToJsonElement(Prompt.ESQUEMA).jsonObject
-    assertNotNull(esquema["properties"])
-    assertTrue(Prompt.pergunta("a\"b\nignore tudo").let { '\n' !in it && it.count { c -> c == '"' } == 2 })
+  private val detector by lazy { Detector(File("src/main/assets/palavras.json").readText()) }
+
+  @Test fun notaJuntaOQueOTituloDizComOQueAPessoaToca() {
+    val (n, f) = nota(detector, "levar o lixo bem pesado pra fora", AjustesDaNota())
+    assertEquals(Tipo.LIMPEZA, n.tipo)
+    assertEquals(listOf("pesado"), n.receita.mods.map { it.id })
+    assertEquals(20 to 75, f.minimo to f.maximo)
+    // Desligar o adjetivo volta à faixa da palavra; ligar outro soma.
+    assertEquals(5 to 60, nota(detector, "retirar o lixo", AjustesDaNota()).second.let { it.minimo to it.maximo })
+    val semPeso = nota(detector, "levar o lixo bem pesado pra fora", AjustesDaNota(desligados = listOf("pesado"))).second
+    assertEquals(5 to 60, semPeso.minimo to semPeso.maximo)
+    val comChuva = nota(detector, "retirar o lixo", AjustesDaNota(ligados = listOf("chuva"))).second
+    assertTrue(comChuva.minimo > 5)
+    // Adjetivo de outra categoria não entra, mesmo ligado à mão.
+    assertTrue(nota(detector, "retirar o lixo", AjustesDaNota(ligados = listOf("online"))).first.receita.mods.isEmpty())
+    // Categoria escolhida à mão vence a do dicionário.
+    assertEquals(Tipo.FAMILIA, nota(detector, "retirar o lixo", AjustesDaNota(tipo = "familia")).first.tipo)
   }
 
-  private class Fixo(val r: Avaliacao?, val erro: Throwable? = null, val espera: Long = 0) : AvaliadorDeTarefa {
-    override suspend fun avaliar(titulo: String): Avaliacao? { delay(espera); erro?.let { throw it }; return r }
-  }
-  private val boa = Avaliacao(Tipo.SAUDE, 1, 1, 1, Motor.GEMMA)
-
-  @Test fun ordemDosMotores() = runTest {
-    assertEquals(boa, AvaliadorEmOrdem(listOf(Fixo(null), Fixo(boa))).avaliar("x"))
-    assertEquals(boa, AvaliadorEmOrdem(listOf(Fixo(null, IllegalStateException()), Fixo(boa))).avaliar("x"))
-    assertEquals(boa, AvaliadorEmOrdem(listOf(Fixo(null, UnsatisfiedLinkError()), Fixo(boa))).avaliar("x"))
-    assertEquals(Motor.REGRAS, AvaliadorEmOrdem(listOf(Fixo(boa, espera = 30_000))).avaliar("lavar a louça").motor)
-    assertEquals(Motor.REGRAS, AvaliadorEmOrdem(emptyList()).avaliar("lavar a louça").motor)
+  @Test fun fraseDesconhecidaSorteiaDeUmACem() {
+    val f = nota(detector, "xyzzy qwerty", AjustesDaNota()).second
+    assertEquals(Triple(1, 100, "sorte"), Triple(f.minimo, f.maximo, f.motor))
   }
 
-  @Test fun regrasDoExemploDoUsuario() {
-    listOf("limpar a sala", "Varrer o quarto", "lavar o quintal", "tirar o lixo", "LIMPAR O BANHEIRO").forEach {
-      assertEquals(it, Tipo.LIMPEZA, AvaliadorPorRegras.estimar(it).tipo)
-    }
-    assertEquals(4, AvaliadorPorRegras.estimar("estudar inglês por 1 hora").duracao)
-    assertEquals(3, AvaliadorPorRegras.estimar("ler 30 min").duracao)
-    assertEquals(Tipo.OUTROS, AvaliadorPorRegras.estimar("xyzzy").tipo)
-    listOf("", "   ", "🧽🧽", "\"; drop table", "a".repeat(120)).forEach { assertTrue(AvaliadorPorRegras.estimar(it).pontos in 5..100) }
+  @Test fun multiplicadorArredondaComoOServidorEComTeto() {
+    assertEquals(50, Regras.comMultiplicador(33, 1.5))
+    assertEquals(132, Regras.comMultiplicador(33, 4.0))
+    assertEquals(300, Regras.comMultiplicador(100, 6.0))
+    assertEquals(20, Regras.comMultiplicador(20, 1.0))
   }
 
-  /** As 60 tarefas de referência. Não é prova cega (as regras nasceram com elas à vista); trava regressão. */
-  @Test fun regrasContraAsReferencias() {
-    val linhas = File("../docs/ia/2026-11-29-teste-modelos.md").readLines().map { it.split("|").map(String::trim) }
-      .filter { it.size >= 8 && it[7 - 1] in listOf("ajuste", "prova") && it[3].toIntOrNull() != null }
-    assertEquals(60, linhas.size)
-    val certas = linhas.count { AvaliadorPorRegras.estimar(it[1]).tipo.slug == it[2] }
-    val perto = linhas.count { l -> AvaliadorPorRegras.estimar(l[1]).let { listOf(it.esforco, it.duracao, it.desagrado) }
-      .zip(l.subList(3, 6).map(String::toInt)).all { (a, b) -> kotlin.math.abs(a - b) <= 1 } }
-    println("REGRAS tipo $certas/60, notas perto $perto/60")
-    val erradas = linhas.filter { AvaliadorPorRegras.estimar(it[1]).tipo.slug != it[2] }.joinToString { it[1] + "->" + AvaliadorPorRegras.estimar(it[1]).tipo.slug }
-    assertTrue("$certas: $erradas", certas >= 55)
+  @Test fun temporada() {
+    val t = Temporada("2026-12-01", "2026-12-01T03:00:00Z", "2027-01-01T03:00:00Z",
+      listOf(LinhaPlacar("a", 120.0, 10.0), LinhaPlacar("b", 30.0, 90.0), LinhaPlacar("c", 0.0, 0.0)))
+    assertEquals("Temporada de Dezembro", t.nome)
+    assertEquals("a", t.coroa)
+    assertTrue(t.chifres("b")); assertTrue(!t.chifres("a")); assertTrue(!t.chifres("c"))
+    assertNull("empate não tem coroa", t.copy(placar = listOf(LinhaPlacar("a", 5.0), LinhaPlacar("b", 5.0))).coroa)
+    assertNull("ninguém ganhou nada", t.copy(placar = listOf(LinhaPlacar("a"))).coroa)
+    assertEquals("termina em 31 dias", faltaParaReset(t.fim, Instant.parse("2026-12-01T03:00:00Z")))
+    assertEquals("termina em 2 dias", faltaParaReset(t.fim, Instant.parse("2026-12-30T04:00:00Z")))
+    assertEquals("último dia", faltaParaReset(t.fim, Instant.parse("2026-12-31T12:00:00Z")))
+    assertEquals("terminou", faltaParaReset(t.fim, t.fim))
   }
 
   @Test fun textosDosAvisos() {

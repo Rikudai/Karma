@@ -79,11 +79,14 @@ fun pontos(n: Int) = if (n == 1) "1 ponto" else "$n pontos"
 
 /** Quem recebe o prejuízo se a tarefa for perdida ou zerar: quem ficou com ela ou, sem ninguém, o grupo todo. */
 fun prejuizo(t: Tarefa, p: Painel): String {
+  if (t.bonus) return "ninguém recebe karma negativo, porque é Bônus"
   val quem = p.perfil(t.responsavel)
+  // Na oculta, points é o piso da faixa: é só isso que se perde.
+  val quanto = pontos(t.points) + if (t.oculta) ", o piso da faixa," else ""
   return when {
-    quem == null -> "cada pessoa do grupo recebe ${pontos(t.points)} de karma negativo"
-    quem.id == p.eu -> "você recebe ${pontos(t.points)} de karma negativo"
-    else -> "só ${quem.name} recebe ${pontos(t.points)} de karma negativo"
+    quem == null -> "cada pessoa do grupo recebe $quanto de karma negativo"
+    quem.id == p.eu -> "você recebe $quanto de karma negativo"
+    else -> "só ${quem.name} recebe $quanto de karma negativo"
   }
 }
 
@@ -128,7 +131,7 @@ fun Tarefas(p: Painel, g: Grupo, ocupado: Boolean, agora: Instant, vm: Acoes, ab
   LazyColumn(Modifier.fillMaxSize(), contentPadding = margens, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     items(p.convites, key = { "c" + it.id }) { CartaoConvite(it, ocupado, vm::aceitar, vm::recusar) }
     if (rush != null && tempo != null) item(key = "rush") { FaixaRush(rush, tempo) }
-    item(key = "placar") { Placar(p, g, todas, agora) }
+    item(key = "placar") { PlacarTemporada(p, g, todas, agora) }
     item(key = "filtros") {
       Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(filtro == null, { escolha = null }, { Text("Todas") })
@@ -164,49 +167,13 @@ fun Tarefas(p: Painel, g: Grupo, ocupado: Boolean, agora: Instant, vm: Acoes, ab
       if (rush != null) festa.esperar(t, p.valor(t, agora))
       vm.concluir(t, quem)
     }
-    "perder" -> Confirmar("Marcar como perdida?", "\"${t.title}\" sai da lista e ${prejuizo(t, p)}, o valor cheio. Não dá para desfazer.", "Perder", fechar) { vm.perder(t) }
+    "perder" -> if (t.bonus) Confirmar("Dispensar a tarefa Bônus?", "\"${t.title}\" sai da lista sem prejuízo e não volta a ser sugerida nas próximas semanas.",
+      "Dispensar", fechar) { vm.dispensar(t) }
+      else Confirmar("Marcar como perdida?", "\"${t.title}\" sai da lista e ${prejuizo(t, p)}" +
+        (if (t.oculta) "" else ", o valor cheio") + ". Não dá para desfazer.", "Perder", fechar) { vm.perder(t) }
     "cancelar" -> Confirmar("Cancelar a tarefa?", "\"${t.title}\" sai da lista sem prejuízo para ninguém.", "Cancelar tarefa", fechar) { vm.cancelar(t) }
     "detalhes" -> Detalhes(t, p, agora, ocupado, listas.firstOrNull { it.id == t.lista }?.name, { vm.atribuir(t, it) },
       { dialogo = it }, fechar)
-  }
-}
-
-/** Quem está ganhando: foto, saldo e o que está em jogo. */
-@Composable
-private fun Placar(p: Painel, g: Grupo, abertas: List<Tarefa>, agora: Instant) {
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    val membros = p.membrosDe(g.id)
-    // Casa pequena: uma linha por pessoa, com espaço para o título. Grupo grande: fichas que rolam de lado.
-    if (membros.size <= 3) membros.forEach { m -> Placa(m, p, Modifier.fillMaxWidth(), true) }
-    else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      membros.forEach { m -> Placa(m, p, Modifier.widthIn(max = 320.dp), false) }
-    }
-    if (abertas.isNotEmpty()) Text(
-      (if (abertas.size == 1) "1 tarefa aberta" else "${abertas.size} tarefas abertas") + ", ${pontos(abertas.sumOf { p.valor(it, agora) })} em jogo",
-      style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-  }
-}
-
-/** Foto, nome, título ao lado, rosto do karma e saldo. */
-@Composable
-private fun Placa(m: Perfil, p: Painel, modifier: Modifier, larga: Boolean) {
-  val s = p.saldo(m.id)
-  val cor = LocalKarma.current.de(s.categoria)
-  val titulo = p.titulos.firstOrNull { it.slug == m.titulo }
-  Row(modifier.clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
-    .padding(start = 4.dp, top = 4.dp, bottom = 4.dp, end = 12.dp).semantics(mergeDescendants = true) {},
-    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    Retrato(m, 36.dp, Modifier.border(2.dp, cor, CircleShape))
-    Row(Modifier.weight(1f, fill = larga), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-      Text(m.name.trim().substringBefore(' '), Modifier.widthIn(max = 120.dp), style = MaterialTheme.typography.labelLarge,
-        maxLines = 1, overflow = TextOverflow.Ellipsis)
-      if (titulo != null) Medalha(titulo, true, 22.dp)
-      Text(p.nomeTitulo(m) ?: s.categoria.nome, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.bodySmall,
-        color = titulo?.let { LocalKarma.current.de(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    IconeCategoria(s.categoria, 26.dp)
-    Text(comSinal(s.total), style = MaterialTheme.typography.labelLarge, color = cor, maxLines = 1)
   }
 }
 
@@ -218,7 +185,7 @@ fun CartaoTarefa(t: Tarefa, p: Painel, agora: Instant, ocupado: Boolean, lista: 
   val valor = t.valor(agora)
   val prazo = t.prazo
   val acabou = prazo != null && !agora.isBefore(prazo)
-  val urgente = prazo != null && valor * 4 <= t.points
+  val urgente = prazo != null && valor * 4 <= t.cheio
   val secundaria = MaterialTheme.colorScheme.onSurfaceVariant
   val dobro = if (rush != null) Regras.DOBRO else 1
   Card(modifier.fillMaxWidth().luzRush(rush, t.id.hashCode()).clickable(onClickLabel = "Ver detalhes", onClick = abrir), colors = CardDefaults.cardColors(k.cartao(t.tipo))) {
@@ -228,6 +195,7 @@ fun CartaoTarefa(t: Tarefa, p: Painel, agora: Instant, ocupado: Boolean, lista: 
         Column(Modifier.weight(1f)) {
           Text(t.title, style = MaterialTheme.typography.titleMedium)
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (t.bonus) EtiquetaBonus()
             if (prazo != null) Icon(painterResource(R.drawable.ui_tempo), null, Modifier.size(16.dp), tint = if (urgente) k.urgente else secundaria)
             else if (t.agenda != null) Icon(painterResource(R.drawable.ui_repete), null, Modifier.size(16.dp), tint = secundaria)
             Text(listOfNotNull(prazo?.let { tempoRestante(it, agora) }, "sem prazo".takeIf { prazo == null }, lista).joinToString(" · "),
@@ -238,25 +206,48 @@ fun CartaoTarefa(t: Tarefa, p: Painel, agora: Instant, ocupado: Boolean, lista: 
       }
       FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).padding(start = 2.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-          // O valor de antes riscado, e o dobro já somado ao lado.
-          if (rush != null) Text("$valor", Modifier.padding(bottom = 3.dp).clearAndSetSemantics {}, color = secundaria,
-            style = MaterialTheme.typography.bodyMedium.copy(textDecoration = TextDecoration.LineThrough))
-          Text("${valor * dobro}", style = MaterialTheme.typography.titleLarge, color = if (urgente) k.urgente else k.de(t.tipo))
+          if (t.oculta) {
+            ValorOculto(cor = k.de(t.tipo), modifier = Modifier.align(Alignment.CenterVertically))
+            Text(faixaDe(t) ?: "valor escondido", Modifier.padding(bottom = 3.dp), style = MaterialTheme.typography.bodySmall, color = secundaria)
+          } else {
+            // O valor de antes riscado, e o dobro já somado ao lado.
+            if (rush != null) Text("$valor", Modifier.padding(bottom = 3.dp).clearAndSetSemantics {}, color = secundaria,
+              style = MaterialTheme.typography.bodyMedium.copy(textDecoration = TextDecoration.LineThrough))
+            Text("${t.valor(agora, dobro)}", style = MaterialTheme.typography.titleLarge, color = if (urgente) k.urgente else k.de(t.tipo))
+            Text(if (rush != null) "pontos" else if (valor < t.cheio) "de ${pontos(t.cheio)}" else if (valor == 1) "ponto" else "pontos", Modifier.padding(bottom = 3.dp),
+              style = MaterialTheme.typography.bodySmall, color = secundaria)
+          }
+          if (t.multiplicador > 1) SeloMultiplicador(t.multiplicador, Modifier.align(Alignment.CenterVertically))
           if (rush != null) SeloDobro(rush, Modifier.align(Alignment.CenterVertically))
-          Text(if (rush != null) "pontos" else if (valor < t.points) "de ${pontos(t.points)}" else if (valor == 1) "ponto" else "pontos", Modifier.padding(bottom = 3.dp),
-            style = MaterialTheme.typography.bodySmall, color = secundaria)
         }
-        Mini("Perdida", R.drawable.ui_perdida, "Marcar como perdida: ${t.title}", !ocupado && !acabou, Color.Transparent, k.negativo, perder)
+        if (t.bonus) Mini("Dispensar", R.drawable.ui_perdida, "Dispensar: ${t.title}", !ocupado && !acabou, Color.Transparent, secundaria, perder)
+        else Mini("Perdida", R.drawable.ui_perdida, "Marcar como perdida: ${t.title}", !ocupado && !acabou, Color.Transparent, k.negativo, perder)
         Mini("Concluir", R.drawable.ui_feita, "Concluir: ${t.title}", !ocupado && !acabou, k.de(t.tipo), k.sobreTipo, concluir)
       }
     }
     if (prazo != null) {
-      val parte by animateFloatAsState(valor.toFloat() / t.points, label = "valor")
+      val parte by animateFloatAsState(valor.toFloat() / t.cheio.coerceAtLeast(1), label = "valor")
       Box(Modifier.fillMaxWidth().height(4.dp).background(k.trilho(t.tipo)).clearAndSetSemantics {}) {
         Box(Modifier.fillMaxWidth(parte).fillMaxHeight().background(if (urgente) k.urgente else k.de(t.tipo)))
       }
     }
   }
+}
+
+/** "Bônus": tarefa sugerida pelo app a partir do que o grupo costuma fazer. */
+@Composable
+fun EtiquetaBonus() {
+  Text("Bônus", Modifier.clip(RoundedCornerShape(6.dp)).background(LocalKarma.current.positivo.copy(alpha = 0.18f))
+    .padding(horizontal = 6.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, color = LocalKarma.current.positivo)
+}
+
+/** "x2": multiplicador sorteado ao criar a tarefa. */
+@Composable
+fun SeloMultiplicador(m: Double, modifier: Modifier = Modifier) {
+  val texto = "x" + if (m % 1.0 == 0.0) "${m.toInt()}" else "$m".replace('.', ',')
+  Text(texto, modifier.clip(RoundedCornerShape(8.dp)).background(LocalKarma.current.urgente.copy(alpha = 0.2f))
+    .padding(horizontal = 6.dp, vertical = 2.dp).semantics { contentDescription = "Pontos multiplicados por $texto" },
+    style = MaterialTheme.typography.labelLarge, color = LocalKarma.current.urgente)
 }
 
 /** Botão de 32 dp para ver e 48 dp para tocar: o desenho é menor que a área do toque. */
@@ -323,18 +314,24 @@ private fun Detalhes(t: Tarefa, p: Painel, agora: Instant, ocupado: Boolean, lis
           Text(t.tipo.nome, color = k.de(t.tipo), style = MaterialTheme.typography.labelLarge)
         }
       }
-      Text(listOfNotNull("Vale ${pontos(p.valor(t, agora))}" + if (t.valor(agora) < t.points) " de ${t.points * if (p.rush(agora) != null) Regras.DOBRO else 1}" else "",
-        "em dobro".takeIf { p.rush(agora) != null },
+      val dobro = if (p.rush(agora) != null) Regras.DOBRO else 1
+      Text(listOfNotNull(
+        if (t.oculta) "Valor escondido" + (faixaDe(t)?.let { ", $it" } ?: "")
+        else "Vale ${pontos(p.valor(t, agora))}" + if (t.valor(agora) < t.cheio) " de ${Regras.comMultiplicador(t.points, t.multiplicador * dobro)}" else "",
+        t.multiplicador.takeIf { it > 1 }?.let { "multiplicado por ${"$it".removeSuffix(".0").replace('.', ',')}" },
+        "em dobro".takeIf { p.rush(agora) != null }, "Bônus".takeIf { t.bonus },
         t.prazo?.let { tempoRestante(it, agora) } ?: "sem prazo", lista?.let { "lista $it" }, p.perfil(t.criador)?.name?.let { "por $it" },
-        "recorrente".takeIf { t.agenda != null }, "estimado por regras".takeIf { t.engine == "regras" }).joinToString(" · "),
+        "recorrente".takeIf { t.agenda != null }, "valor sorteado entre 1 e 100".takeIf { t.engine == "sorte" }).joinToString(" · "),
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
       Secao("Quem faz")
       QuemFaz(p.membrosDe(t.grupo), p.eu, t.responsavel, !ocupado && aberta, atribuir)
       Text("Ao concluir: ${ganho(t, p, agora)}.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text("Se perder${if (t.prazo != null) " ou zerar" else ""}, ${prejuizo(t, p)}.", style = MaterialTheme.typography.bodyMedium,
+      Text(if (t.bonus) "Bônus: sugerida pelo app a partir do que o grupo costuma fazer. Se zerar, ninguém recebe karma negativo."
+        else "Se perder${if (t.prazo != null) " ou zerar" else ""}, ${prejuizo(t, p)}.", style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-        Mini("Perdida", R.drawable.ui_perdida, "Marcar como perdida", !ocupado && aberta, Color.Transparent, k.negativo) { pedir("perder") }
+        if (t.bonus) Mini("Dispensar", R.drawable.ui_perdida, "Dispensar", !ocupado && aberta, Color.Transparent, MaterialTheme.colorScheme.onSurfaceVariant) { pedir("perder") }
+        else Mini("Perdida", R.drawable.ui_perdida, "Marcar como perdida", !ocupado && aberta, Color.Transparent, k.negativo) { pedir("perder") }
         Mini("Concluir", R.drawable.ui_feita, "Concluir", !ocupado && aberta, k.de(t.tipo), k.sobreTipo) { pedir("concluir") }
       }
       if (aberta && t.podeCancelar(p.eu, agora)) TextButton({ pedir("cancelar") }, enabled = !ocupado) { Text("Cancelar sem prejuízo") }

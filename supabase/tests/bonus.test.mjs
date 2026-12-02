@@ -32,6 +32,7 @@ const bonus = () => t.q("select title, created_by, origin, deadline_at, status, 
 
 test('depois de lavar a louça toda quarta, sugere numa manhã, sem dono e com prazo no fim do dia', async () => {
   await historico();
+  await t.q('delete from notification_outbox');
   const id = await sugerir(sp('12-07T08:00'));
   assert.ok(id);
   const [b] = await bonus();

@@ -30,6 +30,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -43,11 +45,9 @@ import com.rikudai.karma.dados.Fotos
 import com.rikudai.karma.dados.Preferencias
 import com.rikudai.karma.dados.VersaoFoto
 import com.rikudai.karma.dominio.Tipo
-import com.rikudai.karma.ia.EstadoModelo
-import com.rikudai.karma.ia.EstadoNano
-import com.rikudai.karma.ui.ConviteIa
 import com.rikudai.karma.ui.CoresKarma
 import com.rikudai.karma.ui.Estado
+import com.rikudai.karma.ui.Revelacao
 import com.rikudai.karma.ui.Formulario
 import com.rikudai.karma.ui.LocalFotos
 import com.rikudai.karma.ui.LocalKarma
@@ -340,42 +340,37 @@ class InterfaceTest {
   @Test fun editarAgendaLevaOResponsavel() =
     assertEquals("b", Formulario.de(Amostra.painel().agendas.first(), LocalDate.of(2026, 12, 1)).responsavel)
 
-  // IA ao abrir
+  // 0.6: valor oculto, multiplicador, Bônus e temporada
 
-  @Test fun aoAbrirPedeParaLigarAIa() {
-    app(Amostra.estado().copy(convidarIa = true))
-    foto("app-convite-ia")
-    tela.onNodeWithText("Ligar a IA do Karma?").assertIsDisplayed()
-    tela.onNodeWithText("Baixar e ligar").performClick()
-    tela.onNodeWithText("Ligar a IA do Karma?").assertDoesNotExist()
-    tela.onNodeWithText("Baixando a IA: 42%").assertIsDisplayed()
+  @Test fun valorOcultoMultiplicadorEBonusNaLista() {
+    app()
+    foto("app-06-lista")
+    tela.onAllNodesWithContentDescription("Valor oculto").onFirst().assertExists()
+    tela.onNodeWithContentDescription("Pontos multiplicados por x2").assertExists()
+    tela.onAllNodesWithText("Bônus").onFirst().assertExists()
+    tela.onNodeWithContentDescription("Dispensar: Lavar a louça").assertExists()
   }
 
-  @Test fun conviteComNanoNaoFalaEmDownload() {
-    var ligou = false
-    mostrar(escuro = false) { ConviteIa(EstadoNano.BAIXAVEL, { ligou = true }, {}, {}) }
-    foto("app-convite-nano")
-    tela.onNodeWithText("2,6 GB", substring = true).assertDoesNotExist()
-    tela.onNodeWithText("Ligar").performClick()
-    assertTrue(ligou)
+  @Test fun placarDaTemporadaComCoroaEChifres() {
+    app()
+    tela.onNodeWithText("Temporada de Dezembro").assertIsDisplayed()
+    tela.onNodeWithContentDescription("Marina, coroa da temporada", substring = true).assertExists()
+    tela.onNodeWithContentDescription("Beto, chifres da temporada", substring = true).assertExists()
   }
 
-  @Test fun quandoPedirIa() {
-    val base = Estado(iaLida = true, convidarIa = true, modelo = EstadoModelo.Ausente)
-    assertTrue(base.pedirIa)
-    assertTrue(base.copy(modelo = EstadoModelo.Falhou).pedirIa)
-    assertTrue(base.copy(modelo = EstadoModelo.Incompativel, nano = EstadoNano.BAIXAVEL).pedirIa)
-    listOf(base.copy(iaLida = false), base.copy(convidarIa = false), base.copy(modelo = EstadoModelo.Pronto),
-      base.copy(modelo = EstadoModelo.Pronto, nano = EstadoNano.BAIXAVEL), base.copy(modelo = EstadoModelo.Baixando(1)),
-      base.copy(modelo = EstadoModelo.Conferindo), base.copy(modelo = EstadoModelo.Incompativel), base.copy(modelo = EstadoModelo.SemEspaco),
-      base.copy(nano = EstadoNano.PRONTO), base.copy(nano = EstadoNano.BAIXANDO)).forEach { assertTrue("$it", !it.pedirIa) }
+  @Test fun revelacaoApareceEFecha() {
+    app(Amostra.estado().copy(revelar = Revelacao("8", "Organizar a despensa", 37, perdida = false, ganho = 37)))
+    foto("app-06-revelacao")
+    tela.onNodeWithText("Valor revelado!").assertIsDisplayed()
+    tela.onNodeWithText("Legal").performClick()
+    tela.onNodeWithText("Valor revelado!").assertDoesNotExist()
   }
 
-  @Test fun naoPerguntarFicaGuardado() {
+  @Test fun revelacaoVistaFicaGuardada() {
     val p = Preferencias(RuntimeEnvironment.getApplication())
-    assertTrue(p.convidarIa)
-    p.convidarIa = false
-    assertTrue(!Preferencias(RuntimeEnvironment.getApplication()).convidarIa)
+    assertTrue(!p.revelacaoVista("x"))
+    p.marcarRevelacao("x")
+    assertTrue(Preferencias(RuntimeEnvironment.getApplication()).revelacaoVista("x"))
   }
 
   // Cores e ícones

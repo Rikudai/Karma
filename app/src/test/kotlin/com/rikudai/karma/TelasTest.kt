@@ -1,5 +1,8 @@
 package com.rikudai.karma
 
+import com.rikudai.karma.ui.SugestaoDeTarefas
+import com.rikudai.karma.palavras.Detector
+import com.rikudai.karma.dados.Nota
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,13 +38,8 @@ import com.rikudai.karma.dados.Saldo
 import com.rikudai.karma.dados.Tarefa
 import com.rikudai.karma.dados.Titulo
 import com.rikudai.karma.dados.TituloGanho
-import com.rikudai.karma.dominio.Motor
 import com.rikudai.karma.dominio.Tipo
-import com.rikudai.karma.ia.Avaliacao
-import com.rikudai.karma.ia.EstadoModelo
-import com.rikudai.karma.ia.EstadoNano
 import com.rikudai.karma.ui.AgendaDoGrupo
-import com.rikudai.karma.ui.CartaoIa
 import com.rikudai.karma.ui.Entrada
 import com.rikudai.karma.ui.EntrarDeTeste
 import com.rikudai.karma.ui.Formulario
@@ -157,17 +155,17 @@ class TelasTest {
     tela.onNodeWithText("Fazer o almoço").assertIsDisplayed()
   }
 
+  private val detector by lazy { Detector(File("src/main/assets/palavras.json").readText()) }
+
   @Test fun novaTarefaRepetida() {
-    var salvo: Pair<Formulario, Avaliacao>? = null
+    var salvo: Pair<Formulario, Nota>? = null
     mostrar("nova-inicio") {
-      FormularioTarefa(painel, g, false, false, Formulario.novo("l", LocalDate.now()), null,
-        { Avaliacao(Tipo.LIMPEZA, 1, 1, 3, Motor.GEMMA) }, {}) { f, a -> salvo = f to a }
+      FormularioTarefa(painel, g, false, false, Formulario.novo("l", LocalDate.now()), detector, voltar = {}) { f, a -> salvo = f to a }
     }
-    tela.onNodeWithText("Avaliar tarefa").assertIsNotEnabled()
+    tela.onNodeWithText("Criar tarefa").assertDoesNotExist()
     tela.onNodeWithText("O que precisa ser feito?").performTextInput("Tirar o lixo")
-    tela.onNodeWithText("Avaliar tarefa").performClick()
     tela.waitForIdle()
-    tela.onNodeWithText("6 pontos").assertIsDisplayed()
+    tela.onNodeWithText("5 a 60 pontos").assertIsDisplayed()
     foto("nova-agora")
     tela.onNodeWithText("Repetir").performScrollTo().performClick()
     tela.onNodeWithText("Agendar tarefa").performScrollTo().performClick()
@@ -178,20 +176,26 @@ class TelasTest {
     tela.onNodeWithText("Agendar tarefa").performScrollTo().performClick()
     assertNotNull(salvo)
     assertEquals(listOf("Tirar o lixo", 2, listOf(2), "08:00", "23:59"), salvo!!.first.let { listOf(it.titulo, it.quando, it.dias, it.hora, it.horaFim) })
+    assertEquals(listOf("lixo"), salvo!!.second.receita.objetos)
   }
 
-  @Test fun mudarOTituloPedeNovaAvaliacao() {
-    mostrar("nova-reavaliar") {
-      FormularioTarefa(painel, g, false, false, Formulario.novo("l", LocalDate.now()), null, { Avaliacao(Tipo.LIMPEZA, 5, 5, 5, Motor.GEMMA) }, {}) { _, _ -> }
+  @Test fun faixaMudaAoVivoComOsAdjetivos() {
+    mostrar("nova-faixa") {
+      FormularioTarefa(painel, g, false, false, Formulario.novo("l", LocalDate.now()), detector, voltar = {}) { _, _ -> }
     }
-    tela.onNodeWithText("O que precisa ser feito?").performTextInput("Faxina")
-    tela.onNodeWithText("Avaliar tarefa").performClick()
-    tela.onNodeWithText("Criar tarefa").assertExists()
-    tela.onNode(hasText("Faxina")).performTextInput("x")
-    tela.onNodeWithText("Criar tarefa").assertDoesNotExist()
-    tela.onNodeWithText("Avaliar tarefa").assertExists()
+    tela.onNodeWithText("O que precisa ser feito?").performTextInput("Retirar o lixo")
+    tela.onNodeWithText("5 a 60 pontos").assertExists()
+    tela.onNodeWithText("Pesado +10").performScrollTo().performClick()
+    tela.onNodeWithText("15 a 70 pontos").assertExists()
+    tela.onNode(hasText("Retirar o lixo")).performTextInput(" xyz")
+    tela.onNodeWithText("15 a 70 pontos").assertExists()
   }
 
-  @Test fun ia() = mostrar("ia") { CartaoIa(EstadoModelo.Ausente, EstadoNano.BAIXAVEL, {}, {}, {}) }
-  @Test fun iaBaixando() = mostrar("ia-baixando", escuro = false) { CartaoIa(EstadoModelo.Baixando(42), EstadoNano.INCOMPATIVEL, {}, {}, {}) }
+  @Test fun sugestaoDeTarefas() {
+    var pedido: Pair<String, Boolean>? = null
+    mostrar("sugestao") { SugestaoDeTarefas(painel, false) { g, l -> pedido = g to l } }
+    tela.onNodeWithText("Sugestão de tarefas").assertIsDisplayed()
+    tela.onNodeWithText("Nossa casa").performClick()
+    assertEquals("g" to false, pedido)
+  }
 }

@@ -13,6 +13,12 @@ object Regras {
   /** Quanto as tarefas rendem durante o Bonus Rush. */
   const val DOBRO = 2
 
+  /** Valor com o multiplicador da tarefa, arredondado como no servidor (meio para cima). */
+  fun comMultiplicador(pontos: Int, multiplicador: Double): Int = minOf(TETO, floor(pontos * multiplicador + 0.5).toInt())
+  /** Teto de uma tarefa com multiplicador e Rush, antes de dividir. */
+  const val TETO = 300
+
+  /** Fórmula das tarefas criadas pelo app antigo, que ainda chegam ao servidor. */
   fun pontos(esforco: Int, duracao: Int, desagrado: Int): Int {
     val x = (2 * (esforco - 1) + 2 * (duracao - 1) + (desagrado - 1)) / 20.0
     return floor(5 + 95 * x * x + 0.5).toInt()
@@ -78,12 +84,6 @@ enum class Tipo(val slug: String, val nome: String) {
   companion object {
     fun de(slug: String?) = entries.firstOrNull { it.slug == slug } ?: OUTROS
   }
-}
-
-enum class Motor(val slug: String, val nome: String) {
-  NANO("gemini_nano", "Gemini Nano"),
-  GEMMA("litert", "Gemma 4"),
-  REGRAS("regras", "estimado por regras"),
 }
 
 val DURACOES = listOf("até 5 min", "até 15 min", "até 30 min", "até 1 h", "mais de 1 h")

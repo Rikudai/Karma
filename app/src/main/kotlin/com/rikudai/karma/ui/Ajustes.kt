@@ -19,7 +19,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -29,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,8 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.rikudai.karma.BuildConfig
 import com.rikudai.karma.R
@@ -47,22 +43,19 @@ import com.rikudai.karma.avisos.EscolhasAviso
 import com.rikudai.karma.avisos.Periodo
 import com.rikudai.karma.avisos.TipoAviso
 import com.rikudai.karma.dados.Painel
-import com.rikudai.karma.ia.EstadoModelo
-import com.rikudai.karma.ia.EstadoNano
 import java.time.LocalTime
 import java.time.ZoneId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Ajustes(e: Estado, p: Painel, vm: Acoes, voltar: () -> Unit, abrirRanking: () -> Unit = {}) {
-  LaunchedEffect(Unit) { vm.acompanharModelo() }
   Scaffold(topBar = {
     TopAppBar({ Text("Ajustes") }, navigationIcon = { IconButton(voltar) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") } })
   }) { borda ->
     Column(Modifier.padding(borda).fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp)) {
       PerfilAjustes(p, e.ocupado) { nome, tz, de, ate -> vm.salvarPerfil(nome, tz, de, ate) }
-      CartaoIa(e.modelo, e.nano, { vm.baixarModelo(it) }, { vm.apagarModelo() }, { vm.baixarNano() })
+      SugestaoDeTarefas(p, e.ocupado, vm::definirSugestoes)
       Card(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = abrirRanking)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           Icon(painterResource(R.drawable.ui_titulo), null)
@@ -130,47 +123,23 @@ private fun PerfilAjustes(p: Painel, ocupado: Boolean, salvar: (String, String, 
   Button({ salvar(nome.trim(), ZoneId.systemDefault().id, de, ate) }, enabled = !ocupado && nome.isNotBlank()) { Text("Salvar perfil") }
 }
 
+/** Tarefas Bônus: depois de 3 semanas de grupo, o app sugere de manhã o que vocês costumam fazer. Vale para o grupo todo. */
 @Composable
-fun CartaoIa(m: EstadoModelo, n: EstadoNano, baixar: (Boolean) -> Unit, apagar: () -> Unit, baixarNano: () -> Unit) {
-  var soWifi by rememberSaveable { mutableStateOf(true) }
-  var confirmar by rememberSaveable { mutableStateOf(false) }
+fun SugestaoDeTarefas(p: Painel, ocupado: Boolean, mudar: (String, Boolean) -> Unit) {
+  if (p.grupos.isEmpty()) return
   Card(Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Text("Inteligência no aparelho", style = MaterialTheme.typography.titleMedium)
-      Text("Avalia a dificuldade das tarefas sem enviar o texto para fora. Sem ela, o Karma estima por palavras-chave.",
+    Column(Modifier.padding(16.dp)) {
+      Text("Sugestão de tarefas", style = MaterialTheme.typography.titleMedium)
+      Text("Depois de 3 semanas, o Karma sugere de manhã, de 1 a 3 vezes por semana, tarefas que o grupo costuma fazer. " +
+        "Elas valem até o fim do dia e não dão prejuízo. Vale para todos do grupo; desligar cancela as Bônus abertas.",
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-      when (n) {
-        EstadoNano.PRONTO -> Text("Gemini Nano: pronto e em uso.")
-        EstadoNano.BAIXANDO -> Text("Gemini Nano: o Android está baixando.")
-        EstadoNano.BAIXAVEL -> {
-          Text("Gemini Nano: disponível neste aparelho.")
-          Button(baixarNano) { Text("Ativar Gemini Nano") }
-        }
-        EstadoNano.INCOMPATIVEL -> Text("Gemini Nano: este aparelho não oferece.")
-      }
-      when (m) {
-        EstadoModelo.Pronto -> {
-          Text("Gemma 4: pronto" + if (n == EstadoNano.PRONTO) ", como reserva." else " e em uso.")
-          TextButton({ confirmar = true }) { Text("Apagar e liberar 2,6 GB") }
-        }
-        is EstadoModelo.Baixando -> {
-          Text(if (m.esperandoRede) "Gemma 4: esperando a rede (${m.porcento}%)" else "Gemma 4: baixando, ${m.porcento}%")
-          LinearProgressIndicator({ m.porcento / 100f }, Modifier.fillMaxWidth().semantics { contentDescription = "Download do Gemma 4" })
-          OutlinedButton(apagar) { Text("Cancelar download") }
-        }
-        EstadoModelo.Conferindo -> Text("Gemma 4: conferindo o arquivo…")
-        EstadoModelo.Incompativel -> Text("Gemma 4: precisa de pelo menos 6 GB de memória.")
-        EstadoModelo.SemEspaco -> Text("Gemma 4: libere 4 GB de espaço para baixar.")
-        EstadoModelo.Ausente, EstadoModelo.Falhou -> {
-          Text(if (m == EstadoModelo.Falhou) "Gemma 4: o download falhou. Tente de novo." else "Gemma 4: download único de 2,6 GB.")
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Só no Wi-Fi", Modifier.weight(1f))
-            Switch(soWifi, { soWifi = it }, Modifier.semantics { contentDescription = "Baixar só no Wi-Fi" })
-          }
-          Button({ baixar(soWifi) }) { Text("Baixar Gemma 4") }
+      p.grupos.forEach { g ->
+        Row(Modifier.fillMaxWidth().toggleable(g.suggestions, enabled = !ocupado, role = Role.Switch) { mudar(g.id, it) }
+          .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+          Text(if (p.grupos.size > 1) g.name else "Sugestão de tarefas", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+          Switch(g.suggestions, null, enabled = !ocupado)
         }
       }
     }
   }
-  if (confirmar) Confirmar("Apagar o Gemma 4?", "Para usar de novo será preciso baixar 2,6 GB.", "Apagar", { confirmar = false }, apagar)
 }

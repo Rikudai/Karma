@@ -11,10 +11,8 @@ import com.rikudai.karma.dados.Cache
 import com.rikudai.karma.dados.Fotos
 import com.rikudai.karma.dados.KarmaRepo
 import com.rikudai.karma.dados.Preferencias
-import com.rikudai.karma.ia.AvaliadorEmOrdem
-import com.rikudai.karma.ia.Gemma
-import com.rikudai.karma.ia.ModeloLocal
-import com.rikudai.karma.ia.Nano
+import com.rikudai.karma.palavras.Detector
+import java.io.File
 import com.russhwolf.settings.SharedPreferencesSettings
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.SettingsCodeVerifierCache
@@ -42,10 +40,8 @@ class Grafo(context: Context) {
   val cache = Cache(context.filesDir)
   val fotos = Fotos(context.filesDir, repo::fotos)
   val preferencias = Preferencias(context)
-  val modelo = ModeloLocal(context)
-  val gemma = Gemma(context, modelo)
-  val nano = Nano()
-  val avaliador = AvaliadorEmOrdem(listOf(nano, gemma))
+  /** O dicionário de palavras. Carrega na primeira tarefa nova, fora da tela de abertura. */
+  val detector by lazy { Detector.doAsset(context) }
   val avisos = Avisos(context, repo, preferencias, fotos)
   val atualizador = Atualizador(context)
 }
@@ -57,9 +53,20 @@ class KarmaApp : Application(), Configuration.Provider {
   override fun onCreate() {
     super.onCreate()
     grafo.avisos.criarCanais()
+    apagarIaAntiga()
     AvisosWorker.agendar(this)
     Resumo.agendar(this)
   }
+}
+
+/** Até a 0.5.0 o app baixava o Gemma 4 (2,6 GB) para avaliar tarefas. A IA saiu: o arquivo vai junto. */
+private fun Context.apagarIaAntiga() {
+  Thread {
+    listOfNotNull(getExternalFilesDir("modelos"), File(filesDir, "modelos")).forEach { pasta ->
+      pasta.listFiles()?.filter { it.name.startsWith("gemma") }?.forEach { it.delete() }
+    }
+    listOf("gemma.parcial").forEach { File(filesDir, it).delete() }
+  }.start()
 }
 
 val Context.grafo: Grafo get() = (applicationContext as KarmaApp).grafo

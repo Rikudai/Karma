@@ -34,9 +34,11 @@ fun AppClaro() = TemaKarma(escuro = false) { AppDemo() }
 @Composable
 fun AppLetraGrande() = TemaKarma(escuro = true) { AppDemo() }
 
-@Preview(name = "4. Primeira vez: ligar a IA", device = CELULAR)
+@Preview(name = "4. Valor oculto revelado", device = CELULAR)
 @Composable
-fun AppComConvite() = TemaKarma(escuro = true) { AppDemo(Amostra.estado().copy(convidarIa = true)) }
+fun AppRevelando() = TemaKarma(escuro = true) {
+  AppDemo(Amostra.estado().copy(revelar = com.rikudai.karma.ui.Revelacao("8", "Organizar a despensa", 37, perdida = false, ganho = 37)))
+}
 
 @Preview(name = "8. Bonus Rush", device = CELULAR)
 @Composable

@@ -14,16 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,15 +31,12 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,8 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,8 +58,6 @@ import com.rikudai.karma.R
 import com.rikudai.karma.dados.Convite
 import com.rikudai.karma.dados.Grupo
 import com.rikudai.karma.dados.Painel
-import com.rikudai.karma.ia.EstadoModelo
-import com.rikudai.karma.ia.EstadoNano
 
 val margens = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp)
 
@@ -92,7 +82,6 @@ fun Principal(e: Estado, p: Painel, vm: Acoes, novaTarefa: (String) -> Unit, edi
   val agora = rememberAgora()
   val rush = p.rush(agora)
   val tempo = rush?.let { rememberTempoRush(it.inicioTexto, aba == 0) }
-  if (e.modelo is EstadoModelo.Baixando || e.modelo == EstadoModelo.Conferindo) LaunchedEffect(Unit) { vm.acompanharModelo() }
   Scaffold(
     topBar = {
       TopAppBar(title = {
@@ -118,7 +107,6 @@ fun Principal(e: Estado, p: Painel, vm: Acoes, novaTarefa: (String) -> Unit, edi
   ) { borda ->
     Column(Modifier.padding(borda).fillMaxSize()) {
       if (e.semInternet) FaixaSemInternet()
-      if (aba < 3) FaixaIa(e.modelo, e.nano)
       when {
         aba == 3 -> {
           LaunchedEffect(Unit) { vm.carregarExtrato() }
@@ -143,7 +131,7 @@ fun Principal(e: Estado, p: Painel, vm: Acoes, novaTarefa: (String) -> Unit, edi
     vm.criarGrupo(nome) { criando = false; escolhido = it; aba = 0 }
   }
   if (e.novidades.isNotEmpty()) PainelDeNovidades(e.novidades, vm::fecharNovidades)
-  if (e.pedirIa) ConviteIa(e.nano, { vm.baixarNano() }, { vm.baixarModelo(it) }, vm::adiarIa)
+  e.revelar?.let { r -> if (e.novidades.isEmpty()) PainelDeRevelacao(r) { vm.revelacaoVista(r.tarefa) } }
 }
 
 @Composable
@@ -188,55 +176,6 @@ fun SemGrupo(p: Painel, ocupado: Boolean, criar: () -> Unit, aceitar: (String) -
     items(p.convites, key = { "c" + it.id }) { CartaoConvite(it, ocupado, aceitar, recusar) }
     item { Vazio("Nenhum grupo ainda", "Crie um grupo e convide quem divide as tarefas com você.", "Criar grupo", criar) }
   }
-}
-
-@Composable
-private fun FaixaIa(m: EstadoModelo, n: EstadoNano) {
-  val texto = when {
-    n == EstadoNano.BAIXANDO -> "O Android está baixando o Gemini Nano."
-    m is EstadoModelo.Baixando -> if (m.esperandoRede) "IA esperando a rede (${m.porcento}%)" else "Baixando a IA: ${m.porcento}%"
-    m == EstadoModelo.Conferindo -> "Conferindo a IA…"
-    else -> return
-  }
-  Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-    Text(texto, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (m is EstadoModelo.Baixando) LinearProgressIndicator({ m.porcento / 100f }, Modifier.fillMaxWidth().padding(top = 4.dp)
-      .semantics { contentDescription = "Download da IA" }, color = LocalKarma.current.positivo)
-  }
-}
-
-/** Aparece ao abrir o app enquanto nenhuma IA estiver ligada. */
-@Composable
-fun ConviteIa(n: EstadoNano, ligarNano: () -> Unit, baixar: (Boolean) -> Unit, adiar: (Boolean) -> Unit) {
-  var soWifi by rememberSaveable { mutableStateOf(true) }
-  val nano = n == EstadoNano.BAIXAVEL
-  AlertDialog(
-    onDismissRequest = { adiar(false) },
-    icon = { Icon(painterResource(R.drawable.ui_ia), null, Modifier.size(32.dp), tint = LocalKarma.current.positivo) },
-    title = { Text("Ligar a IA do Karma?") },
-    text = {
-      Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Ela lê cada tarefa e diz quanto esforço vale. Roda dentro do celular: nada do que você escreve sai daqui.")
-        if (nano) Text("Este aparelho já tem o Gemini Nano. É só ligar.")
-        else {
-          Text("Baixa uma vez só: 2,6 GB. Você pode usar o app enquanto isso.")
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Só no Wi-Fi", Modifier.weight(1f))
-            Switch(soWifi, { soWifi = it }, Modifier.semantics { contentDescription = "Baixar só no Wi-Fi" })
-          }
-        }
-      }
-    },
-    confirmButton = {
-      Button({ if (nano) ligarNano() else baixar(soWifi); adiar(false) }) { Text(if (nano) "Ligar" else "Baixar e ligar") }
-    },
-    dismissButton = {
-      Row {
-        TextButton({ adiar(true) }) { Text("Não perguntar") }
-        TextButton({ adiar(false) }) { Text("Agora não") }
-      }
-    },
-  )
 }
 
 @Composable

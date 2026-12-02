@@ -15,8 +15,8 @@ android {
     applicationId = "com.rikudai.karma"
     minSdk = 26
     targetSdk = 36
-    versionCode = 5
-    versionName = "0.5.0"
+    versionCode = 6
+    versionName = "0.6.0"
     buildConfigField("String", "SUPABASE_URL", "\"${supabase["url"]}\"")
     buildConfigField("String", "GOOGLE_CLIENT_ID", "\"${supabase["google"]}\"")
     buildConfigField("boolean", "ATUALIZA", "false")
@@ -75,8 +75,6 @@ dependencies {
   implementation(libs.credentials)
   implementation(libs.credentials.play)
   implementation(libs.googleid)
-  implementation(libs.litertlm)
-  implementation(libs.genai.prompt)
   debugImplementation(libs.androidx.compose.ui.tooling)
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)

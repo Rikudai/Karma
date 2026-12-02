@@ -1,5 +1,6 @@
 package com.rikudai.karma
 
+import com.rikudai.karma.palavras.Detector
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -15,9 +16,7 @@ import com.rikudai.karma.dados.Lista
 import com.rikudai.karma.dados.Painel
 import com.rikudai.karma.dados.Perfil
 import com.rikudai.karma.dados.Saldo
-import com.rikudai.karma.dominio.Motor
 import com.rikudai.karma.dominio.Tipo
-import com.rikudai.karma.ia.Avaliacao
 import com.rikudai.karma.ui.Formulario
 import com.rikudai.karma.ui.FormularioTarefa
 import com.rikudai.karma.ui.MeuPerfil
@@ -110,16 +109,15 @@ class RevisaoTest {
     var salvo: Formulario? = null
     r.setContent {
       TemaKarma {
-        FormularioTarefa(painel, g, false, false, Formulario.novo("l", LocalDate.now()), null,
-          { Avaliacao(Tipo.LIMPEZA, 1, 1, 3, Motor.GEMMA) }, {}) { f, _ -> salvo = f }
+        FormularioTarefa(painel, g, false, false, Formulario.novo("l", LocalDate.now()),
+          Detector(File("src/main/assets/palavras.json").readText()), voltar = {}) { f, _ -> salvo = f }
       }
     }
     tela.onNodeWithText("O que precisa ser feito?").performTextInput("Tirar o lixo")
-    tela.onNodeWithText("Avaliar tarefa").performClick()
     tela.onNodeWithText("Repetir").performScrollTo().performClick()
     tela.onNodeWithText("ter").performScrollTo().performClick()
     r.emulateSavedInstanceStateRestore()
-    tela.onNodeWithText("6 pontos").assertExists()
+    tela.onNodeWithText("5 a 60 pontos").assertExists()
     tela.onNodeWithText("Agendar tarefa").performScrollTo().performClick()
     assertEquals(listOf("Tirar o lixo", listOf(2)), listOf(salvo?.titulo, salvo?.dias))
   }

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,11 +43,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,24 +55,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import com.rikudai.karma.dados.Agenda
 import com.rikudai.karma.dados.Grupo
 import com.rikudai.karma.dados.Painel
 import com.rikudai.karma.dados.Repeticao
 import com.rikudai.karma.dominio.DIAS
-import com.rikudai.karma.dominio.DURACOES
-import com.rikudai.karma.dominio.Motor
+import com.rikudai.karma.dados.Nota
 import com.rikudai.karma.dominio.Tipo
 import com.rikudai.karma.dominio.diaPorExtenso
-import com.rikudai.karma.ia.Avaliacao
+import com.rikudai.karma.palavras.Detector
+import com.rikudai.karma.palavras.Faixa
+import com.rikudai.karma.palavras.ModAplicado
+import com.rikudai.karma.palavras.Modificador
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -154,16 +156,15 @@ private inline fun <reified T> guardar(): Saver<T, String> =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NovaTarefa(p: Painel, g: Grupo, editando: Agenda?, ocupado: Boolean, vm: Acoes, voltar: () -> Unit) {
-  DisposableEffect(Unit) { vm.prepararIa(); onDispose { vm.soltarIa() } }
-  LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.soltarIa() }
   val listas = p.listas.filter { it.grupo == g.id }
   val hoje = LocalDate.now()
   val inicial = remember {
     editando?.let { Formulario.de(it, hoje) } ?: Formulario.novo(listas.firstOrNull()?.id.orEmpty(), hoje)
   }
-  FormularioTarefa(p, g, editando != null, ocupado, inicial,
-    editando?.let { a -> Avaliacao(Tipo.de(a.type), a.effort, a.duration, a.unpleasant, Motor.entries.firstOrNull { it.slug == a.engine } ?: Motor.REGRAS) },
-    avaliar = vm::avaliar, voltar = voltar) { f, a ->
+  // O dicionário tem milhares de formas: carrega fora da tela, uma vez por processo.
+  val detector by produceState<Detector?>(null) { value = withContext(Dispatchers.Default) { vm.detector() } }
+  FormularioTarefa(p, g, editando != null, ocupado, inicial, detector, editando?.type,
+    editando?.words?.mods?.map { it.id }.orEmpty(), voltar) { f, a ->
     val titulo = f.titulo.trim()
     val quem = f.responsavel?.takeIf { r -> p.membrosDe(g.id).any { it.id == r } }
     when {
@@ -174,36 +175,34 @@ fun NovaTarefa(p: Painel, g: Grupo, editando: Agenda?, ocupado: Boolean, vm: Aco
   }
 }
 
+/** O que a pessoa mexeu na nota: categoria escolhida à mão e modificadores ligados ou desligados. */
+@Serializable
+data class AjustesDaNota(val tipo: String? = null, val ligados: List<String> = emptyList(), val desligados: List<String> = emptyList())
+
+/** Junta o que o dicionário leu no título com o que a pessoa ajustou. Modificador de outra categoria cai fora. */
+fun nota(d: Detector, titulo: String, a: AjustesDaNota): Pair<Nota, Faixa> {
+  val det = d.detectar(titulo, a.tipo?.let(Tipo::de) ?: Tipo.OUTROS)
+  val tipo = a.tipo?.let(Tipo::de) ?: det.tipo
+  val validos = d.modificadores.filter { it.valePara(tipo) }.map { it.id }.toSet()
+  val mods = (det.receita.mods.filter { it.id !in a.desligados } +
+    a.ligados.filter { id -> det.receita.mods.none { it.id == id } }.map { ModAplicado(it) }).filter { it.id in validos }
+  val receita = det.receita.copy(mods = mods)
+  return Nota(tipo, receita) to d.faixa(receita)
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun FormularioTarefa(p: Painel, g: Grupo, editando: Boolean, ocupado: Boolean, inicial: Formulario, notas: Avaliacao?,
-  avaliar: suspend (String) -> Avaliacao, voltar: () -> Unit, salvar: (Formulario, Avaliacao) -> Unit) {
+fun FormularioTarefa(p: Painel, g: Grupo, editando: Boolean, ocupado: Boolean, inicial: Formulario, detector: Detector?,
+  tipoInicial: String? = null, modsIniciais: List<String> = emptyList(), voltar: () -> Unit, salvar: (Formulario, Nota) -> Unit) {
   var f by rememberSaveable(stateSaver = guardar<Formulario>()) { mutableStateOf(inicial) }
   var titulo by rememberSaveable { mutableStateOf(inicial.titulo) }
-  var nota by rememberSaveable(stateSaver = guardar<Avaliacao?>()) { mutableStateOf(notas) }
-  var avaliado by rememberSaveable { mutableStateOf(if (notas != null) inicial.titulo.trim() else null) }
-  var pensando by remember { mutableStateOf(false) }
+  var ajustes by rememberSaveable(stateSaver = guardar<AjustesDaNota>()) { mutableStateOf(AjustesDaNota(tipoInicial, modsIniciais)) }
   var erro by remember { mutableStateOf<String?>(null) }
-  val escopo = rememberCoroutineScope()
   val zona = ZoneId.systemDefault()
   val listas = p.listas.filter { it.grupo == g.id }
   val membros = p.membrosDe(g.id)
   val atual = f.copy(titulo = titulo)
-  val avaliarAgora = {
-    val t = titulo.trim()
-    if (t.isNotEmpty() && !pensando) {
-      pensando = true
-      erro = null
-      escopo.launch {
-        try {
-          nota = avaliar(t)
-          avaliado = t
-        } finally {
-          pensando = false
-        }
-      }
-    }
-  }
+  val lida = remember(detector, titulo, ajustes) { detector?.let { nota(it, titulo, ajustes) } }
   Scaffold(topBar = {
     TopAppBar({ Text(if (editando) "Editar agendamento" else "Nova tarefa") }, navigationIcon = {
       IconButton(voltar) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") }
@@ -213,20 +212,26 @@ fun FormularioTarefa(p: Painel, g: Grupo, editando: Boolean, ocupado: Boolean, i
       verticalArrangement = Arrangement.spacedBy(14.dp)) {
       OutlinedTextField(titulo, { titulo = it.replace('\n', ' ').take(120) }, Modifier.fillMaxWidth(),
         label = { Text("O que precisa ser feito?") },
-        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { avaliarAgora() }), maxLines = 3)
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), maxLines = 3)
       if (listas.size > 1 && !editando) {
         Escolha("Lista", listas.map { it.id to it.name }, f.lista) { f = f.copy(lista = it) }
       }
-      val pronta = nota?.takeIf { avaliado == titulo.trim() }
       when {
-        pensando -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        detector == null || lida == null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
           CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-          Text("Avaliando a dificuldade…")
+          Text("Abrindo o dicionário…")
         }
-        pronta == null -> Button(avaliarAgora, Modifier.fillMaxWidth(), enabled = titulo.isNotBlank()) { Text("Avaliar tarefa") }
+        titulo.isBlank() -> Text("Escreva a tarefa: cada palavra conhecida tem um valor, e os pontos são sorteados dentro da faixa.",
+          color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         else -> {
-          CartaoNota(pronta) { nota = it }
+          val d = detector ?: return@Column
+          val (nota, faixa) = lida ?: return@Column
+          CartaoPontos(nota, faixa, d.modificadores.filter { it.valePara(nota.tipo) },
+            mudarTipo = { ajustes = ajustes.copy(tipo = it.slug) }) { id ->
+            val ligado = nota.receita.mods.any { it.id == id }
+            ajustes = if (ligado) ajustes.copy(ligados = ajustes.ligados - id, desligados = ajustes.desligados + id)
+            else ajustes.copy(ligados = ajustes.ligados + id, desligados = ajustes.desligados - id)
+          }
           if (membros.size > 1) {
             Secao("Quem faz")
             QuemFaz(membros, p.eu, f.responsavel?.takeIf { r -> membros.any { it.id == r } }) { f = f.copy(responsavel = it) }
@@ -243,7 +248,7 @@ fun FormularioTarefa(p: Painel, g: Grupo, editando: Boolean, ocupado: Boolean, i
           erro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
           Button({
             val problema = atual.problema(Instant.now(), zona)
-            if (problema != null) erro = problema else salvar(atual, pronta)
+            if (problema != null) erro = problema else salvar(atual, nota)
           }, Modifier.fillMaxWidth(), enabled = !ocupado) {
             Text(if (editando) "Salvar alterações" else if (f.quando == 0) "Criar tarefa" else "Agendar tarefa")
           }
@@ -255,23 +260,41 @@ fun FormularioTarefa(p: Painel, g: Grupo, editando: Boolean, ocupado: Boolean, i
   }
 }
 
-@Composable
-private fun CartaoNota(a: Avaliacao, mudar: (Avaliacao) -> Unit) = Card(Modifier.fillMaxWidth(),
-  colors = CardDefaults.cardColors(LocalKarma.current.cartao(a.tipo))) {
-  Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Selo(a.tipo, 48.dp)
-      Column(Modifier.weight(1f)) {
-        Text(pontos(a.pontos), style = MaterialTheme.typography.headlineSmall)
-        Text("Esforço ${a.esforco} de 5, desagrado ${a.desagrado} de 5", style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant)
-      }
-      Text(a.motor.nome, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    Escolha("Tipo", Tipo.entries.map { it.slug to it.nome }, a.tipo.slug, tipos = true) { mudar(a.copy(tipo = Tipo.de(it))) }
-    Escolha("Duração", DURACOES.mapIndexed { i, d -> "${i + 1}" to d }, "${a.duracao}") { mudar(a.copy(duracao = it.toInt())) }
-  }
+/** "+10", "x1,3", "−5". */
+private fun efeito(m: Modificador) = when {
+  m.fator != 1.0 -> "x" + "${m.fator}".removeSuffix(".0").replace('.', ',')
+  m.soma > 0 -> "+${m.soma.toInt()}"
+  else -> "−${(-m.soma).toInt()}"
 }
+
+/** A faixa de pontos ao vivo: muda a cada palavra escrita e a cada modificador tocado. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CartaoPontos(n: Nota, faixa: Faixa, chips: List<Modificador>, mudarTipo: (Tipo) -> Unit, alternar: (String) -> Unit) =
+  Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(LocalKarma.current.cartao(n.tipo))) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Selo(n.tipo, 48.dp)
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+          Text(if (faixa.minimo == faixa.maximo) pontos(faixa.minimo) else "${faixa.minimo} a ${faixa.maximo} pontos",
+            style = MaterialTheme.typography.headlineSmall)
+          Text(if (faixa.motor == "sorte") "Nenhuma palavra conhecida: sorteio livre na criação."
+            else if (faixa.minimo == faixa.maximo) "Valor fixo." else "O valor é sorteado ao criar.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+      }
+      Escolha("Tipo", Tipo.entries.map { it.slug to it.nome }, n.tipo.slug, tipos = true) { mudarTipo(Tipo.de(it)) }
+      if (chips.isNotEmpty()) {
+        Text("O que pesa nesta tarefa", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          chips.forEach { m ->
+            val ligado = n.receita.mods.any { it.id == m.id }
+            FilterChip(ligado, { alternar(m.id) }, { Text("${m.rotulo} ${efeito(m)}") })
+          }
+        }
+      }
+    }
+  }
 
 @Composable
 private fun Escolha(rotulo: String, opcoes: List<Pair<String, String>>, atual: String, tipos: Boolean = false, escolher: (String) -> Unit) {

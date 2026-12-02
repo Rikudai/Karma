@@ -1,11 +1,11 @@
 package com.rikudai.karma
 
+import com.rikudai.karma.palavras.Receita
+import com.rikudai.karma.dados.Nota
 import com.rikudai.karma.dados.KarmaRepo
 import com.rikudai.karma.dados.Repeticao
 import com.rikudai.karma.dados.mensagemDe
-import com.rikudai.karma.dominio.Motor
 import com.rikudai.karma.dominio.Tipo
-import com.rikudai.karma.ia.Avaliacao
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.MemoryCodeVerifierCache
 import io.github.jan.supabase.auth.MemorySessionManager
@@ -70,17 +70,18 @@ class VivoTest {
     assertTrue("membro comum não vê e-mails", pb.enviados.isEmpty())
     val lista = pb.listas.single().id
     a.criarLista(g, "Mercado")
-    val nota = Avaliacao(Tipo.COZINHA, 2, 3, 3, Motor.GEMMA)
+    val nota = Nota(Tipo.COZINHA, Receita(objetos = listOf("louca"), verbo = "lavar"))
     val t1 = b.criarTarefa(lista, "Lavar a louça", nota, Instant.now().plusSeconds(7200))
-    val t2 = a.criarTarefa(lista, "Sem prazo", nota.copy(motor = Motor.REGRAS), null)
+    val t2 = a.criarTarefa(lista, "Sem prazo", nota.copy(receita = Receita()), null)
     recusa("1 hora") { a.criarTarefa(lista, "x", nota, Instant.now().plusSeconds(60)) }
     recusa("120 caracteres") { a.criarTarefa(lista, "   ", nota, null) }
     pb = b.painel(idb)
     assertEquals(listOf(t1, t2), pb.abertas(g).map { it.id })
-    assertEquals(20, pb.abertas(g)[0].valor(Instant.now()))
-    assertEquals(20, pb.abertas(g)[0].points)
+    val louca = pb.abertas(g)[0]
+    assertEquals(12 to 25, louca.minimo to louca.maximo)
+    assertEquals(1 to 100, pb.abertas(g)[1].let { it.minimo to it.maximo })
     val c = a.concluir(t1, listOf(ida))
-    assertEquals(20, c.awarded)
+    assertTrue("${c.points}", c.points in 12..25)
     assertEquals(listOf("primeira"), c.titulos)
     recusa("já foi concluída") { b.concluir(t1, listOf(idb)) }
     recusa("não faz parte") { b.cancelar(t2) }

@@ -44,11 +44,16 @@ import java.time.Instant
 
 /** O que acontece com os pontos ao concluir. */
 fun ganho(t: Tarefa, p: Painel, agora: Instant): String =
-  pontos(p.valor(t, agora)) + if (p.membrosDe(t.grupo).size > 1) " para quem fizer, divididos se for mais de uma pessoa" else " para você"
+  (if (t.oculta) "o valor escondido" + (faixaDe(t)?.let { " ($it)" } ?: "") else pontos(p.valor(t, agora))) +
+    if (p.membrosDe(t.grupo).size > 1) " para quem fizer, divididos se for mais de uma pessoa" else " para você"
+
+/** "entre 5 e 60", ou nulo na tarefa de valor fixo. */
+fun faixaDe(t: Tarefa): String? = t.minimo?.let { a -> t.maximo?.takeIf { it > a }?.let { "entre $a e $it" } }
 
 /** Quanto cada pessoa marcada recebe. */
-fun partes(valor: Int, quem: List<String>, p: Painel): String = when {
+fun partes(valor: Int, quem: List<String>, p: Painel, oculta: Boolean = false): String = when {
   quem.isEmpty() -> "Marque quem fez."
+  oculta -> if (quem.size > 1) "O valor aparece ao concluir e se divide entre ${quem.size} pessoas." else "O valor aparece ao concluir."
   quem.size > 1 -> Regras.parte(valor, quem.size).let { "${decimal(it)} ${if (it <= 1.0) "ponto" else "pontos"} para cada pessoa." }
   quem[0] == p.eu -> "Você ganha ${pontos(valor)}."
   else -> "${p.perfil(quem[0])?.name ?: "Alguém"} ganha ${pontos(valor)}."
@@ -80,7 +85,8 @@ fun QuemFez(t: Tarefa, p: Painel, agora: Instant, fechar: () -> Unit, concluir: 
   val valor = p.valor(t, agora)
   val emDobro = if (p.rush(agora) != null) ", em dobro pelo Bonus Rush" else ""
   if (membros.size <= 1) {
-    Confirmar("Concluir e ganhar ${pontos(valor)}?", "\"${t.title}\" vai para as suas realizadas$emDobro. Não dá para desfazer.", "Concluir", fechar) {
+    Confirmar(if (t.oculta) "Concluir e revelar o valor?" else "Concluir e ganhar ${pontos(valor)}?",
+      "\"${t.title}\" vai para as suas realizadas$emDobro. Não dá para desfazer.", "Concluir", fechar) {
       concluir(listOf(p.eu))
     }
     return
@@ -96,7 +102,8 @@ fun QuemFez(t: Tarefa, p: Painel, agora: Instant, fechar: () -> Unit, concluir: 
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-          Text("\"${t.title}\" vale ${pontos(valor)}$emDobro. Não dá para desfazer.", Modifier.padding(bottom = 8.dp))
+          Text("\"${t.title}\" vale " + (if (t.oculta) "um valor escondido" else pontos(valor)) + "$emDobro. Não dá para desfazer.",
+            Modifier.padding(bottom = 8.dp))
           Opcao("Todos", quem.size == ids.size, { Icon(painterResource(R.drawable.ui_grupo), null, Modifier.size(32.dp)) }) {
             marcados = ArrayList(if (it) ids else emptyList())
           }
@@ -107,7 +114,7 @@ fun QuemFez(t: Tarefa, p: Painel, agora: Instant, fechar: () -> Unit, concluir: 
             }
           }
         }
-        Text(partes(valor, quem, p), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        Text(partes(valor, quem, p, t.oculta), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
           style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
       }
     },

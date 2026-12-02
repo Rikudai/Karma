@@ -475,14 +475,15 @@ class Versao4Test {
     assertEquals(0, novidadesDesde(5, 5, todas).size)
     assertTrue("a versão atual tem novidades escritas", NOVIDADES.containsKey(BuildConfig.VERSION_CODE))
   }
-  @Test fun painelDeNovidadesApareceUmaVezEAntesDaIa() {
-    principal(Amostra.estado().copy(novidades = novidadesDesde(3), convidarIa = true))
+  @Test fun painelDeNovidadesApareceUmaVezEAntesDaRevelacao() {
+    principal(Amostra.estado().copy(novidades = novidadesDesde(3),
+      revelar = com.rikudai.karma.ui.Revelacao("8", "Organizar a despensa", 37, perdida = true, ganho = null)))
     foto("novidades-fundo")
     tela.onNodeWithText("O que há de novo").assertIsDisplayed()
-    tela.onNodeWithText("Ligar a IA do Karma?").assertDoesNotExist()
+    tela.onNodeWithText("O valor escondido era…").assertDoesNotExist()
     tela.onNodeWithText("Entendi").performClick()
     tela.onNodeWithText("O que há de novo").assertDoesNotExist()
-    tela.onNodeWithText("Ligar a IA do Karma?").assertIsDisplayed()
+    tela.onNodeWithText("O valor escondido era…").assertIsDisplayed()
   }
   @Test @Config(qualifiers = "w320dp-h480dp-xhdpi") fun novidadesEmTelaPequenaDeixamOBotaoVisivel() {
     mostrar(fonte = 1.5f) { PainelDeNovidades(novidadesDesde(3)) {} }

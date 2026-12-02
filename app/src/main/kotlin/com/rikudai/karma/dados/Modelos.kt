@@ -3,6 +3,7 @@ package com.rikudai.karma.dados
 import com.rikudai.karma.dominio.Categoria
 import com.rikudai.karma.dominio.Regras
 import com.rikudai.karma.dominio.Tipo
+import com.rikudai.karma.palavras.Receita
 import java.time.Instant
 import java.time.OffsetDateTime
 import kotlinx.serialization.SerialName
@@ -38,7 +39,14 @@ data class Saldo(
   val folga get() = Regras.folga(total)
 }
 
-@Serializable data class Grupo(val id: String, val name: String, @SerialName("owner_id") val dono: String)
+@Serializable
+data class Grupo(
+  val id: String,
+  val name: String,
+  @SerialName("owner_id") val dono: String,
+  /** Tarefas Bônus sugeridas pelo servidor. Qualquer membro liga ou desliga. */
+  val suggestions: Boolean = true,
+)
 
 @Serializable data class Membro(@SerialName("group_id") val grupo: String, @SerialName("user_id") val pessoa: String)
 
@@ -59,17 +67,35 @@ data class Tarefa(
   val status: String = "aberta",
   @SerialName("schedule_id") val agenda: String? = null,
   @SerialName("assignee_id") val responsavel: String? = null,
+  /** Faixa do sorteio. Nula nas tarefas do app antigo, que têm valor fixo. */
+  @SerialName("points_min") val minimo: Int? = null,
+  @SerialName("points_max") val maximo: Int? = null,
+  /** x1,5, x2 ou x3, sorteado ao criar. Acumula com o Bonus Rush. */
+  @SerialName("multiplier") val multiplicador: Double = 1.0,
+  /** Valor escondido até a tarefa fechar. Enquanto isso, [points] é o piso da faixa. */
+  @SerialName("hidden") val oculta: Boolean = false,
+  /** O valor oculto, gravado pelo servidor quando a tarefa fecha. */
+  @SerialName("revealed") val revelado: Int? = null,
+  /** "bonus": sugerida pelo servidor. Não dá prejuízo e qualquer pessoa dispensa. */
+  val origin: String = "pessoa",
+  @SerialName("closed_at") val fechadaTexto: String? = null,
 ) {
   val inicio: Instant get() = instante(inicioTexto)
   val prazo: Instant? get() = prazoTexto?.let(::instante)
   val tipo get() = Tipo.de(type)
+  val bonus get() = origin == "bonus"
 
-  fun valor(agora: Instant) = Regras.valorAtual(points, inicio, prazo, agora)
-  fun podeCancelar(pessoa: String, agora: Instant) = criador == pessoa &&
+  /** Valor de agora, já com o multiplicador da tarefa. Na oculta é só o piso: a tela mostra "?". */
+  fun valor(agora: Instant, rush: Int = 1) =
+    Regras.comMultiplicador(Regras.valorAtual(points, inicio, prazo, agora), multiplicador * rush)
+  /** O valor cheio, sem o tempo: base de comparação da barra. */
+  val cheio get() = Regras.comMultiplicador(points, multiplicador)
+  fun podeCancelar(pessoa: String, agora: Instant) = !bonus && criador == pessoa &&
     (prazo == null || !agora.isAfter(inicio.plusSeconds(600)))
 
   companion object {
-    const val COLUNAS = "id,list_id,group_id,created_by,title,type,points,engine,starts_at,deadline_at,status,schedule_id,assignee_id"
+    const val COLUNAS = "id,list_id,group_id,created_by,title,type,points,engine,starts_at,deadline_at,status,schedule_id," +
+      "assignee_id,points_min,points_max,multiplier,hidden,revealed,origin,closed_at"
   }
 }
 
@@ -98,10 +124,15 @@ data class Agenda(
   val paused: Boolean = false,
   @SerialName("skip_date") val pulada: String? = null,
   @SerialName("assignee_id") val responsavel: String? = null,
+  /** O que o app reconheceu no título, para refazer a faixa ao editar. */
+  val words: Receita? = null,
+  @SerialName("points_min") val minimo: Int? = null,
+  @SerialName("points_max") val maximo: Int? = null,
 ) {
   companion object {
     const val COLUNAS = "id,list_id,group_id,created_by,title,type,effort,duration,unpleasant,points,engine,repeat," +
-      "weekdays,month_day,start_date,until_date,start_time,end_kind,end_time,end_hours,paused,skip_date,assignee_id"
+      "weekdays,month_day,start_date,until_date,start_time,end_kind,end_time,end_hours,paused,skip_date,assignee_id," +
+      "words,points_min,points_max"
   }
 }
 
@@ -196,7 +227,42 @@ data class Conclusao(
   /** A pessoa que apertou o botão está entre as que ganharam. */
   @SerialName("mine") val minha: Boolean = true,
   val bonus: Boolean = false,
+  /** Valor sorteado da tarefa (o revelado, se era oculta) e o multiplicador dela. */
+  val points: Int = 0,
+  @SerialName("multiplier") val multiplicador: Double = 1.0,
+  @SerialName("hidden") val oculta: Boolean = false,
 )
+
+/** Uma pessoa no placar da temporada: o que ganhou e o que perdeu no mês, só neste grupo. */
+@Serializable
+data class LinhaPlacar(@SerialName("user_id") val pessoa: String, val positive: Double = 0.0, val negative: Double = 0.0) {
+  val saldo get() = positive - negative
+}
+
+/** Temporada: o mês, no horário de São Paulo. O placar recomeça no dia 1º; o karma de cada pessoa não. */
+@Serializable
+data class Temporada(
+  @SerialName("month") val mes: String,
+  @SerialName("starts_at") val inicioTexto: String,
+  @SerialName("ends_at") val fimTexto: String,
+  @SerialName("board") val placar: List<LinhaPlacar> = emptyList(),
+) {
+  val fim: Instant get() = instante(fimTexto)
+  val nome get() = "Temporada de " + MESES[java.time.LocalDate.parse(mes).monthValue - 1]
+  /** A coroa: quem mais ganhou, se ganhou alguma coisa. Empate não tem rei. */
+  val coroa: String? get() = placar.filter { it.positive > 0 }.let { l ->
+    val topo = l.maxOfOrNull { it.positive } ?: return null
+    l.singleOrNull { it.positive == topo }?.pessoa
+  }
+  /** Chifres: quem perdeu mais do que ganhou na temporada. */
+  fun chifres(pessoa: String) = placar.firstOrNull { it.pessoa == pessoa }?.let { it.negative > it.positive } == true
+  fun linha(pessoa: String) = placar.firstOrNull { it.pessoa == pessoa } ?: LinhaPlacar(pessoa)
+
+  companion object {
+    val MESES = listOf("Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro",
+      "Novembro", "Dezembro")
+  }
+}
 
 /** Horas de pontos em dobro. O servidor só mostra depois que começa. */
 @Serializable
@@ -243,11 +309,17 @@ data class Painel(
   val enviados: List<ConviteEnviado> = emptyList(),
   val fotos: List<VersaoFoto> = emptyList(),
   val rushes: List<Rush> = emptyList(),
+  /** Placar do mês, por grupo. */
+  val temporadas: Map<String, Temporada> = emptyMap(),
+  /** Tarefas ocultas que fecharam há pouco, com o valor revelado. */
+  val reveladas: List<Tarefa> = emptyList(),
 ) {
   /** O Bonus Rush que está valendo agora. */
   fun rush(agora: Instant) = rushes.firstOrNull { !agora.isBefore(it.inicio) && agora.isBefore(it.fim) }
   /** Quanto a tarefa rende agora, já em dobro durante o rush. */
-  fun valor(t: Tarefa, agora: Instant) = t.valor(agora) * if (rush(agora) != null) Regras.DOBRO else 1
+  fun valor(t: Tarefa, agora: Instant) = t.valor(agora, if (rush(agora) != null) Regras.DOBRO else 1)
+  /** Grupo com sugestão de tarefas desligada? */
+  fun sugestoes(grupo: String) = grupos.firstOrNull { it.id == grupo }?.suggestions ?: true
   fun perfil(id: String?) = perfis.firstOrNull { it.id == id }
   fun saldo(id: String) = saldos.firstOrNull { it.pessoa == id } ?: Saldo(id)
   fun nomeTitulo(p: Perfil?) = p?.titulo?.let { s -> titulos.firstOrNull { it.slug == s }?.nome(p.tituloAlt) }

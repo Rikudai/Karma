@@ -1,6 +1,7 @@
 package com.rikudai.karma.dados
 
-import com.rikudai.karma.ia.Avaliacao
+import com.rikudai.karma.dominio.Tipo
+import com.rikudai.karma.palavras.Receita
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.Google
@@ -16,6 +17,7 @@ import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
@@ -35,6 +37,10 @@ data class Repeticao(
   val horaFim: String? = null,
   val horas: Int? = null,
 )
+
+/** O que a tela de nova tarefa decidiu: a categoria e as palavras reconhecidas. O servidor calcula e sorteia o valor. */
+@kotlinx.serialization.Serializable
+data class Nota(val tipo: Tipo, val receita: Receita)
 
 /** Leitura por tabela (RLS filtra), escrita só por função do banco. */
 class KarmaRepo(private val sb: SupabaseClient) {
@@ -64,7 +70,7 @@ class KarmaRepo(private val sb: SupabaseClient) {
   }
 
   suspend fun painel(eu: String): Painel = coroutineScope {
-    val grupos = async { tabela("groups").select(Columns.raw("id,name,owner_id")) { order("created_at", Order.ASCENDING) }.decodeList<Grupo>() }
+    val grupos = async { tabela("groups").select(Columns.raw("id,name,owner_id,suggestions")) { order("created_at", Order.ASCENDING) }.decodeList<Grupo>() }
     val membros = async { tabela("group_members").select(Columns.raw("group_id,user_id")).decodeList<Membro>() }
     val perfis = async { tabela("profiles").select(Columns.raw(Perfil.COLUNAS)).decodeList<Perfil>() }
     val saldos = async { tabela("karma_balances").select(Columns.raw("user_id,positive,negative,category")).decodeList<Saldo>() }
@@ -77,9 +83,19 @@ class KarmaRepo(private val sb: SupabaseClient) {
     val enviados = async { tabela("group_invites").select(Columns.raw("id,group_id,email,status")) { filter { eq("status", "pendente") } }.decodeList<ConviteEnviado>() }
     val fotos = async { tabela("member_photos").select(Columns.raw("user_id,updated_at")).decodeList<VersaoFoto>() }
     val rushes = async { tabela("bonus_rushes").select(Columns.raw("starts_at,ends_at")) { order("ends_at", Order.DESCENDING); limit(1) }.decodeList<Rush>() }
+    // Ocultas que fecharam nos últimos 3 dias: o app mostra o valor revelado uma vez.
+    val reveladas = async {
+      tabela("tasks").select(Columns.raw(Tarefa.COLUNAS)) {
+        filter { eq("hidden", true); neq("status", "aberta"); neq("status", "cancelada"); gt("closed_at", Instant.now().minusSeconds(3 * 86_400).toString()) }
+      }.decodeList<Tarefa>()
+    }
+    val temporadas = grupos.await().map { g -> g.id to async { temporada(g.id) } }
     Painel(eu, grupos.await(), membros.await(), perfis.await(), saldos.await(), listas.await(), tarefas.await(),
-      agendas.await(), titulos.await(), ganhos.await(), convites.await(), enviados.await(), fotos.await(), rushes.await())
+      agendas.await(), titulos.await(), ganhos.await(), convites.await(), enviados.await(), fotos.await(), rushes.await(),
+      temporadas.associate { (g, t) -> g to t.await() }, reveladas.await())
   }
+
+  suspend fun temporada(grupo: String): Temporada = rpc("season_board") { put("p_group", grupo); put("p_month", null as String?) }.decodeAs()
 
   suspend fun realizadas(): List<Realizada> =
     tabela("completions").select(Columns.raw("id,user_id,group_id,title,type,points,awarded,completed_at")) {
@@ -120,7 +136,7 @@ class KarmaRepo(private val sb: SupabaseClient) {
   suspend fun renomearGrupo(grupo: String, nome: String) { rpc("rename_group") { put("p_group", grupo); put("p_name", nome) } }
   suspend fun excluirGrupo(grupo: String) { rpc("delete_group") { put("p_group", grupo) } }
 
-  suspend fun criarTarefa(lista: String, titulo: String, a: Avaliacao, prazo: Instant?, responsavel: String? = null): String =
+  suspend fun criarTarefa(lista: String, titulo: String, a: Nota, prazo: Instant?, responsavel: String? = null): String =
     rpc("create_task") {
       put("p_list", lista)
       notas(titulo, a)
@@ -134,6 +150,10 @@ class KarmaRepo(private val sb: SupabaseClient) {
     put("p_people", buildJsonArray { pessoas.forEach { add(it) } })
   }.decodeAs()
   suspend fun cancelar(tarefa: String) { rpc("cancel_task") { put("p_task", tarefa) } }
+  /** Bônus: qualquer membro dispensa, a qualquer hora. */
+  suspend fun dispensar(tarefa: String) { rpc("dismiss_bonus") { put("p_task", tarefa) } }
+  /** Desligar cancela as Bônus abertas do grupo. */
+  suspend fun sugestoes(grupo: String, ligado: Boolean) { rpc("set_suggestions") { put("p_group", grupo); put("p_on", ligado) } }
 
   suspend fun perder(tarefa: String) { rpc("lose_task") { put("p_task", tarefa) } }
   suspend fun atribuir(tarefa: String, pessoa: String?) { rpc("assign_task") { put("p_task", tarefa); put("p_assignee", pessoa) } }
@@ -142,10 +162,10 @@ class KarmaRepo(private val sb: SupabaseClient) {
     tabela("member_photos").select(Columns.raw("user_id,jpeg,updated_at")) { filter { isIn("user_id", pessoas) } }.decodeList()
   suspend fun salvarFoto(jpeg: String?) { rpc("set_photo") { put("p_jpeg", jpeg) } }
 
-  suspend fun agendar(lista: String, titulo: String, a: Avaliacao, r: Repeticao, responsavel: String? = null) {
+  suspend fun agendar(lista: String, titulo: String, a: Nota, r: Repeticao, responsavel: String? = null) {
     rpc("create_schedule") { put("p_list", lista); notas(titulo, a); regra(r); put("p_assignee", responsavel) }
   }
-  suspend fun editarAgenda(id: String, titulo: String, a: Avaliacao, r: Repeticao, responsavel: String? = null) {
+  suspend fun editarAgenda(id: String, titulo: String, a: Nota, r: Repeticao, responsavel: String? = null) {
     rpc("update_schedule") { put("p_id", id); notas(titulo, a); regra(r); put("p_assignee", responsavel) }
   }
   suspend fun pausarAgenda(id: String, pausar: Boolean) { rpc("set_schedule_paused") { put("p_id", id); put("p_paused", pausar) } }
@@ -161,13 +181,15 @@ class KarmaRepo(private val sb: SupabaseClient) {
   private suspend fun rpc(nome: String, corpo: JsonObjectBuilder.() -> Unit) = sb.postgrest.rpc(nome, json(corpo))
   private fun json(corpo: JsonObjectBuilder.() -> Unit): JsonObject = buildJsonObject(corpo)
 
-  private fun JsonObjectBuilder.notas(titulo: String, a: Avaliacao) {
+  /** Esforço, duração e desagrado só existem para o app antigo: com a receita, o servidor ignora e calcula. */
+  private fun JsonObjectBuilder.notas(titulo: String, a: Nota) {
     put("p_title", titulo)
     put("p_type", a.tipo.slug)
-    put("p_effort", a.esforco)
-    put("p_duration", a.duracao)
-    put("p_unpleasant", a.desagrado)
-    put("p_engine", a.motor.slug)
+    put("p_effort", 3)
+    put("p_duration", 3)
+    put("p_unpleasant", 3)
+    put("p_engine", "palavras")
+    put("p_words", Json.encodeToJsonElement(Receita.serializer(), a.receita))
   }
 
   private fun JsonObjectBuilder.regra(r: Repeticao) {
@@ -190,6 +212,7 @@ private val MENSAGENS = mapOf(
   "tarefa_indisponivel" to "Esta tarefa já foi concluída, cancelada ou venceu.",
   "prazo_invalido" to "O prazo precisa ser de 1 hora a 30 dias.",
   "notas_invalidas" to "Não foi possível avaliar a tarefa. Tente de novo.",
+  "palavras_invalidas" to "O dicionário do app está desatualizado. Atualize o Karma e tente de novo.",
   "titulo_invalido" to "Escreva um título de até 120 caracteres.",
   "nome_invalido" to "Escreva um nome de até 60 caracteres.",
   "perfil_invalido" to "Confira o nome e os horários.",

@@ -59,7 +59,10 @@ fun textoDe(a: Aviso, agora: Instant): TextoAviso? {
   fun linha(vararg partes: String?) = partes.filter { !it.isNullOrEmpty() }.joinToString(" · ")
   val falta = a.prazo()?.let { tempoRestante(it, agora) }
   return when (a.kind) {
-    "tarefa_nova" -> TextoAviso(s("title"), linha(pts(s("points")), falta, s("group")), if (s("yours") == "true") "Nova para você" else "Nova tarefa")
+    "tarefa_nova" -> TextoAviso(s("title"),
+      linha(if (s("hidden") == "true") "valor oculto" else pts(s("points")) + (s("multiplier").takeIf { it.isNotEmpty() }?.let { " x" + it.removeSuffix(".0").replace('.', ',') } ?: ""),
+        falta, s("group")),
+      when { s("bonus") == "true" -> "Tarefa Bônus"; s("yours") == "true" -> "Nova para você"; else -> "Nova tarefa" })
     "prazo" -> TextoAviso(s("title"), linha("Agora vale ${pts(s("value"))}", falta), "Prazo correndo")
     "tarefa_concluida" -> {
       // Sem "people", quem concluiu usa a 0.4.0, que não pergunta quem fez.

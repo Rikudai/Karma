@@ -84,8 +84,8 @@ fun App(vm: AppVM = viewModel()) {
           }) { EntrarDeTeste(e.ocupado || escolhendo) { email, senha -> teclado?.hide(); vm.entrar(email, senha) } }
         }
         Sessao.DENTRO -> CompositionLocalProvider(LocalFotos provides e.fotos) {
-          // Um painel por vez: atualização, depois novidades, depois a IA.
-          Dentro(if (versao == null) e else e.copy(convidarIa = false, novidades = emptyList()), vm)
+          // Um painel por vez: atualização, depois novidades, depois o valor revelado.
+          Dentro(if (versao == null) e else e.copy(novidades = emptyList(), revelar = null), vm)
         }
       }
       versao?.let { a ->

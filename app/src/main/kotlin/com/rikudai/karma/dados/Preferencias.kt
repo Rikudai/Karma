@@ -18,9 +18,12 @@ class Preferencias(context: Context) {
   fun fotoGoogleJaUsada(eu: String) = p.getBoolean("foto-google-$eu", false)
   fun marcarFotoGoogle(eu: String) = p.edit { putBoolean("foto-google-$eu", true) }
 
-  var convidarIa: Boolean
-    get() = p.getBoolean("convidar-ia", true)
-    set(v) = p.edit { putBoolean("convidar-ia", v) }
+  /** Tarefas ocultas cujo valor revelado a pessoa já viu na tela. */
+  fun revelacaoVista(tarefa: String) = tarefa in p.getStringSet("reveladas", emptySet()).orEmpty()
+  fun marcarRevelacao(tarefa: String) = p.edit {
+    // Guarda só as mais recentes: o servidor só manda as dos últimos 3 dias.
+    putStringSet("reveladas", (p.getStringSet("reveladas", emptySet()).orEmpty().toList().takeLast(99) + tarefa).toSet())
+  }
 
   /** Última versão cujas novidades a pessoa já viu. Zero antes da 0.4.0. */
   var versaoVista: Int

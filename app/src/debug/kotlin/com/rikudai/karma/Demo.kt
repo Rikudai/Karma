@@ -40,10 +40,10 @@ import com.rikudai.karma.dados.Titulo
 import com.rikudai.karma.dados.TituloGanho
 import com.rikudai.karma.dados.VersaoFoto
 import com.rikudai.karma.dominio.Regras
-import com.rikudai.karma.ia.Avaliacao
-import com.rikudai.karma.ia.AvaliadorPorRegras
-import com.rikudai.karma.ia.EstadoModelo
-import com.rikudai.karma.ia.EstadoNano
+import com.rikudai.karma.dados.LinhaPlacar
+import com.rikudai.karma.dados.Nota
+import com.rikudai.karma.dados.Temporada
+import com.rikudai.karma.palavras.Detector
 import com.rikudai.karma.ui.Acoes
 import com.rikudai.karma.ui.Ajustes
 import com.rikudai.karma.ui.Estado
@@ -74,12 +74,13 @@ object Amostra {
     tarefas = listOf(
       Tarefa("1", "l", "g", "b", "Lavar a louça do jantar", "cozinha", 20, "litert", daqui(-100), daqui(80), responsavel = "a"),
       Tarefa("2", "l", "g", "a", "Tirar o lixo", "limpeza", 6, "litert", daqui(-700), daqui(40), agenda = "s", responsavel = "b"),
-      Tarefa("3", "m", "g", "a", "Compras do mês", "compras", 45, "litert", daqui(-300), daqui(4200)),
+      Tarefa("3", "m", "g", "a", "Compras do mês", "compras", 45, "palavras", daqui(-300), daqui(4200), minimo = 40, maximo = 70, multiplicador = 2.0),
       Tarefa("4", "l", "g", "b", "Levar a Nina ao veterinário", "animais", 34, "litert", daqui(-60), daqui(2900), responsavel = "b"),
       Tarefa("5", "l", "g", "a", "Trocar a lâmpada do quarto", "manutencao", 12, "regras", daqui(-5)),
       Tarefa("6", "l", "g", "b", "Pagar o condomínio", "financas", 6, "litert", daqui(-90), responsavel = "a"),
       Tarefa("7", "l", "g", "b", "Estender as roupas no varal", "lavanderia", 11, "litert", daqui(-200)),
-      Tarefa("8", "l", "g", "a", "Organizar a despensa", "organizacao", 29, "litert", daqui(-200)),
+      Tarefa("8", "l", "g", "a", "Organizar a despensa", "organizacao", 20, "palavras", daqui(-200), minimo = 20, maximo = 45, oculta = true),
+      Tarefa("10", "l", "g", null, "Lavar a louça", "cozinha", 18, "palavras", daqui(-120), daqui(600), minimo = 12, maximo = 25, origin = "bonus"),
       Tarefa("9", "n", "f", "c", "Ligar para a vó", "familia", 11, "litert", daqui(-30))),
     agendas = listOf(
       Agenda("s", "l", "g", "a", "Tirar o lixo", "limpeza", 1, 1, 3, 6, "litert", "semanal", listOf(2), null, "2026-11-30", null,
@@ -97,7 +98,9 @@ object Amostra {
       Titulo("divindade", "Divindade do lar", null, "pontos_total", null, 50000, 50, "lendario", "50000 pontos ganhos no total")),
     ganhos = listOf(TituloGanho("a", "mestre_limpeza"), TituloGanho("a", "varal"), TituloGanho("a", "coruja"), TituloGanho("a", "fenix"),
       TituloGanho("b", "socio_sofa")),
-    fotos = listOf(VersaoFoto("b", daqui(0))))
+    fotos = listOf(VersaoFoto("b", daqui(0))),
+    temporadas = mapOf("g" to Temporada("2026-12-01", "2026-12-01T03:00:00Z", "2027-01-01T03:00:00Z",
+      listOf(LinhaPlacar("a", 320.0, 40.0), LinhaPlacar("b", 30.0, 90.0)))))
 
   /** Um retrato desenhado, para ver como a foto aparece. */
   fun foto(): ImageBitmap = ImageBitmap(96, 96).also { img ->
@@ -109,16 +112,16 @@ object Amostra {
     c.drawArc(Rect(27f, 18f, 69f, 58f), 180f, 180f, true, cor(0xFF3A2A20))
   }
 
-  fun estado() = Estado(sessao = Sessao.DENTRO, painel = painel(), fotos = mapOf("b" to foto()), grupoPadrao = "g", iaLida = true,
+  fun estado() = Estado(sessao = Sessao.DENTRO, painel = painel(), fotos = mapOf("b" to foto()), grupoPadrao = "g",
     extrato = listOf(Evento(1, "conclusao", 20.0, -6.5, daqui(-60)), Evento(2, "perda", 0.0, 45.0, daqui(-900))),
     realizadas = listOf(Realizada("1", "a", "g", "Varrer a sala", "limpeza", 11, 11, daqui(-30)),
       Realizada("2", "b", "g", "Fazer o almoço", "cozinha", 45, 40, daqui(-1600))),
-    proximas = mapOf("g" to listOf(Proxima("s", "Tirar o lixo", 6, daqui(2000), daqui(2900)))),
-    modelo = EstadoModelo.Ausente, nano = EstadoNano.INCOMPATIVEL)
+    proximas = mapOf("g" to listOf(Proxima("s", "Tirar o lixo", 6, daqui(2000), daqui(2900)))))
 }
 
 /** As mesmas telas do app sobre dados em memória: dá para clicar em tudo. */
-class AcoesDemo(inicio: Estado = Amostra.estado(), private val recado: (String) -> Unit = {}) : Acoes {
+class AcoesDemo(inicio: Estado = Amostra.estado(), private val recado: (String) -> Unit = {},
+  private val dicionario: () -> Detector = { error("A demonstração precisa do dicionário do app.") }) : Acoes {
   var e by mutableStateOf(inicio)
     private set
   private fun painel(f: (Painel) -> Painel) { e = e.copy(painel = e.painel?.let(f)) }
@@ -161,27 +164,38 @@ class AcoesDemo(inicio: Estado = Amostra.estado(), private val recado: (String) 
     recado("Tarefa perdida: ${prejuizo(t, p)}.")
   }
   override fun cancelar(t: Tarefa) = tirar(t)
+  override fun dispensar(t: Tarefa) = tirar(t)
+  override fun definirSugestoes(grupo: String, ligado: Boolean) =
+    painel { p -> p.copy(grupos = p.grupos.map { if (it.id == grupo) it.copy(suggestions = ligado) else it }) }
+  override fun revelacaoVista(tarefa: String) { e = e.copy(revelar = null) }
+  private val detectorDemo by lazy { dicionario() }
+  override fun detector() = detectorDemo
+  private fun sorteio(a: Nota) = detector().faixa(a.receita).let { f -> (f.minimo..f.maximo).random() to f }
   override fun atribuir(t: Tarefa, pessoa: String?) =
     painel { p -> p.copy(tarefas = p.tarefas.map { if (it.id == t.id) it.copy(responsavel = pessoa) else it }) }
-  override fun criarTarefa(lista: String, titulo: String, a: Avaliacao, prazo: Instant?, responsavel: String?, depois: () -> Unit) {
+  override fun criarTarefa(lista: String, titulo: String, a: Nota, prazo: Instant?, responsavel: String?, depois: () -> Unit) {
+    val (pontos, f) = sorteio(a)
     painel { p ->
-      p.copy(tarefas = p.tarefas + Tarefa(novo(), lista, p.listas.first { it.id == lista }.grupo, p.eu, titulo, a.tipo.slug, a.pontos, a.motor.slug,
-        Instant.now().toString(), prazo?.toString(), responsavel = responsavel))
+      p.copy(tarefas = p.tarefas + Tarefa(novo(), lista, p.listas.first { it.id == lista }.grupo, p.eu, titulo, a.tipo.slug, pontos, f.motor,
+        Instant.now().toString(), prazo?.toString(), responsavel = responsavel, minimo = f.minimo, maximo = f.maximo))
     }
     depois()
   }
-  override fun agendar(lista: String, titulo: String, a: Avaliacao, r: Repeticao, responsavel: String?, depois: () -> Unit) {
+  override fun agendar(lista: String, titulo: String, a: Nota, r: Repeticao, responsavel: String?, depois: () -> Unit) {
+    val f = sorteio(a).second
     painel { p ->
-      p.copy(agendas = p.agendas + Agenda(novo(), lista, p.listas.first { it.id == lista }.grupo, p.eu, titulo, a.tipo.slug, a.esforco, a.duracao,
-        a.desagrado, a.pontos, a.motor.slug, r.tipo, r.dias, r.diaDoMes, r.inicio, r.ate, r.hora, r.fim, r.horaFim, r.horas, responsavel = responsavel))
+      p.copy(agendas = p.agendas + Agenda(novo(), lista, p.listas.first { it.id == lista }.grupo, p.eu, titulo, a.tipo.slug, 3, 3,
+        3, f.minimo, f.motor, r.tipo, r.dias, r.diaDoMes, r.inicio, r.ate, r.hora, r.fim, r.horaFim, r.horas, responsavel = responsavel,
+        words = a.receita, minimo = f.minimo, maximo = f.maximo))
     }
     depois()
   }
-  override fun editarAgenda(id: String, titulo: String, a: Avaliacao, r: Repeticao, responsavel: String?, depois: () -> Unit) {
+  override fun editarAgenda(id: String, titulo: String, a: Nota, r: Repeticao, responsavel: String?, depois: () -> Unit) {
+    val f = sorteio(a).second
     painel { p ->
       p.copy(agendas = p.agendas.map {
-        if (it.id != id) it else it.copy(title = titulo, type = a.tipo.slug, effort = a.esforco, duration = a.duracao, unpleasant = a.desagrado,
-          points = a.pontos, engine = a.motor.slug, repeat = r.tipo, weekdays = r.dias, diaDoMes = r.diaDoMes, inicio = r.inicio, ate = r.ate,
+        if (it.id != id) it else it.copy(title = titulo, type = a.tipo.slug, points = f.minimo, engine = f.motor, words = a.receita,
+          minimo = f.minimo, maximo = f.maximo, repeat = r.tipo, weekdays = r.dias, diaDoMes = r.diaDoMes, inicio = r.inicio, ate = r.ate,
           hora = r.hora, fim = r.fim, horaFim = r.horaFim, horas = r.horas, responsavel = responsavel)
       })
     }
@@ -209,15 +223,6 @@ class AcoesDemo(inicio: Estado = Amostra.estado(), private val recado: (String) 
   override fun carregarRealizadas() = Unit
   override fun carregarExtrato() = Unit
   override fun sair() = recado("Na demonstração não há conta para sair.")
-
-  override suspend fun avaliar(titulo: String) = AvaliadorPorRegras.estimar(titulo)
-  override fun prepararIa() = Unit
-  override fun soltarIa() = Unit
-  override suspend fun acompanharModelo() = Unit
-  override fun baixarModelo(soWifi: Boolean) { e = e.copy(modelo = EstadoModelo.Baixando(42)) }
-  override fun apagarModelo() { e = e.copy(modelo = EstadoModelo.Ausente) }
-  override fun baixarNano() { e = e.copy(nano = EstadoNano.PRONTO) }
-  override fun adiarIa(nuncaMais: Boolean) { e = e.copy(convidarIa = false) }
 }
 
 @Composable
@@ -226,7 +231,10 @@ fun AppDemo(inicio: Estado? = null) {
   var alvo by remember { mutableStateOf("" to (null as String?)) }
   val barra = remember { SnackbarHostState() }
   val escopo = rememberCoroutineScope()
-  val vm = remember { AcoesDemo(inicio ?: Amostra.estado()) { escopo.launch { barra.currentSnackbarData?.dismiss(); barra.showSnackbar(it) } } }
+  val contexto = androidx.compose.ui.platform.LocalContext.current
+  val vm = remember {
+    AcoesDemo(inicio ?: Amostra.estado(), { escopo.launch { barra.currentSnackbarData?.dismiss(); barra.showSnackbar(it) } }) { Detector.doAsset(contexto) }
+  }
   val voltar = { tela = "inicio" }
   Surface(Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize()) {
