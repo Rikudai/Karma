@@ -4,9 +4,9 @@
 - Migrações em `supabase/migrations`, aplicadas em ordem. Nenhum segredo fica neste repositório.
 - Testes locais, sem Docker: `cd supabase/tests && npm ci && npm test` (Postgres 17 real e descartável).
 
-## Estado em 2026-11-29: publicado
+## Estado: publicado até a migração 17 (2026-12-02)
 
-As 14 migrações estão aplicadas e o esquema é idêntico ao testado. Conta nova só nasce por login Google (ver o fim
+As 17 migrações estão aplicadas e o esquema é idêntico ao testado. Conta nova só nasce por login Google (ver o fim
 deste arquivo). As duas contas de teste foram criadas pelo administrador e as senhas ficam só em
 `.local/contas-de-teste.txt`, fora do Git. A tabela a seguir é o histórico das migrações 1 a 9.
 
@@ -79,6 +79,33 @@ destrutiva porque ela recria uma função e duas restrições.
 | politicas | 16 | `72eb62d21b09a1fbb303aa557969f6c4` |
 | restricoes | 92 | `92ad06957b2e8e47681d40f51bcf570c` |
 | titulos | 47 | `398587ef3b96e822a7dd45693215d59e` |
+
+## Migrações 15, 16 e 17: aplicadas em 2026-12-02
+
+São três mudanças, aplicadas pelo CLI (`supabase db query --remote -f`) numa transação só:
+- banco de palavras;
+- pontos sorteados no servidor, com valor oculto e multiplicador;
+- tarefas Bônus e temporadas.
+
+O esquema bate com o testado em 9 de 9 impressões digitais, e as tarefas e os saldos foram preservados. Em modo somente
+leitura, o CLI não enxerga os acessos de outros papéis em `information_schema`. Por isso a impressão `acessos` foi
+conferida com `aclexplode` sobre `pg_class`, que dá a mesma contagem e o mesmo md5.
+
+Os apps 0.4.0 e 0.5.0 continuam funcionando, com pontos pela fórmula antiga. A 0.6.0 exige as três migrações.
+
+| kind | n | md5 |
+|---|---|---|
+| acessos | 15 | `cffef534b51a80f66ccb599d1a7551ea` |
+| colunas | 176 | `3f54ab0ddd0e5ee9ce9b63c11fd1fd7f` |
+| execucao | 62 | `5f6a08a9cdbd94914327693ab5960ea0` |
+| funcoes | 122 | `4c76bb6dad18516e30f3d1e21ddbe331` |
+| gatilhos | 3 | `944fdcccfb51a2c26ae5912abe4361bb` |
+| indices | 56 | `e00fc8f9471817d2f1ff07a2382e470a` |
+| politicas | 16 | `72eb62d21b09a1fbb303aa557969f6c4` |
+| restricoes | 111 | `2c50b49db082d2b22e1da110bd9e1b95` |
+| titulos | 47 | `398587ef3b96e822a7dd45693215d59e` |
+
+Mudou o banco de palavras? Gere com `python docs/catalogo/lexico.py gerar` e publique o SQL como migração nova.
 
 ## Login com Google
 
