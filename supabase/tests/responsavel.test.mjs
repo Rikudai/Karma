@@ -112,12 +112,13 @@ test('sair e atribuir ao mesmo tempo nunca deixa responsável de fora', async ()
   }
 });
 
-test('perder à mão sem responsável: todos recebem o valor cheio e só os outros são avisados', async () => {
+test('perder à mão sem responsável: o grupo divide o valor e só os outros são avisados', async () => {
   const id = await criar(ana, null, new Date(Date.now() + 7200e3).toISOString());
   await t.rpc(ana, 'lose_task', id);
   assert.deepEqual(await t.q('select status, closed_by from tasks where id=$1', [id]), [{ status: 'perdida', closed_by: ana }]);
-  assert.deepEqual([await neg(ana), await neg(beto)], [20, 20]);
-  assert.deepEqual((await avisos('tarefa_perdida', beto))[0].payload, { title: 'Louça', points: 20, by: 'ana', who: null, mine: true });
+  assert.deepEqual([await neg(ana), await neg(beto)], [10, 10]);
+  assert.deepEqual((await avisos('tarefa_perdida', beto))[0].payload,
+    { title: 'Louça', points: 10, total: 20, people: 2, by: 'ana', who: null, mine: true });
   assert.equal((await avisos('tarefa_perdida', ana)).length, 0);
 });
 const vencer = async (dono, { apos = async () => {} } = {}) => {
@@ -131,13 +132,22 @@ test('zerada com responsável: só essa pessoa perde, o valor cheio; todos ficam
   const id = await vencer(beto);
   assert.equal(await t.one('select status from tasks where id=$1', [id]), 'perdida');
   assert.deepEqual([await neg(ana), await neg(beto)], [0, 20]);
-  assert.deepEqual((await avisos('tarefa_perdida', beto))[0].payload, { title: 'Louça', points: 20, by: null, who: 'beto', mine: true });
-  assert.deepEqual((await avisos('tarefa_perdida', ana))[0].payload, { title: 'Louça', points: 20, by: null, who: 'beto', mine: false });
+  assert.deepEqual((await avisos('tarefa_perdida', beto))[0].payload,
+    { title: 'Louça', points: 20, total: 20, people: 1, by: null, who: 'beto', mine: true });
+  assert.deepEqual((await avisos('tarefa_perdida', ana))[0].payload,
+    { title: 'Louça', points: 20, total: 20, people: 1, by: null, who: 'beto', mine: false });
   assert.equal(await t.one("select count(*) from karma_events where kind='perda'"), 1);
 });
-test('zerada sem responsável: o grupo todo perde o valor cheio', async () => {
+test('perda em três: 6,66 para cada, sem criar karma negativo a mais, e o aviso diz a parte de cada um', async () => {
+  await t.rpc(cris, 'accept_invite', await t.rpc(ana, 'invite_member', g, 'cris@x.com'));
   await vencer(null);
-  assert.deepEqual([await neg(ana), await neg(beto)], [20, 20]);
+  assert.deepEqual([await neg(ana), await neg(beto), await neg(cris)], [6.66, 6.66, 6.66]);
+  const p = (await avisos('tarefa_perdida', cris))[0].payload;
+  assert.deepEqual([p.points, p.total, p.people, p.mine], [7, 20, 3, true]);
+});
+test('zerada sem responsável: o grupo divide o valor cheio por igual', async () => {
+  await vencer(null);
+  assert.deepEqual([await neg(ana), await neg(beto)], [10, 10]);
 });
 test('quase zerada e marcada como perdida custa o valor cheio, não o que restava', async () => {
   const id = await t.one("select private.create_task_at($1,$2,'Louça','cozinha',2,3,3,'regras',$3,$4,null,null,$5)", [ana, lista, at(60), T0, beto]);
@@ -154,7 +164,7 @@ test('vale quem é responsável na hora da perda', async () => {
   await vencer(beto, { apos: (id) => t.q('update tasks set assignee_id=$2 where id=$1', [id, ana]) });
   assert.deepEqual([await neg(ana), await neg(beto)], [20, 0]);
   await vencer(beto, { apos: (id) => t.q('update tasks set assignee_id=null where id=$1', [id]) });
-  assert.deepEqual([await neg(ana), await neg(beto)], [40, 20]);
+  assert.deepEqual([await neg(ana), await neg(beto)], [30, 10]);
 });
 test('responsável que entrou no grupo depois da criação perde do mesmo jeito', async () => {
   const id = await criar(ana);
@@ -183,7 +193,7 @@ test('perder vale também para tarefa sem prazo, e só uma vez', async () => {
   await t.rpc(beto, 'lose_task', id);
   await fails(t.rpc(beto, 'lose_task', id), 'tarefa_indisponivel');
   await fails(t.rpc(ana, 'complete_task', id), 'tarefa_indisponivel');
-  assert.equal(await neg(ana), 20);
+  assert.equal(await neg(ana), 10);
 });
 test('perder: só membro, só tarefa aberta, e vencida fica para o relógio', async () => {
   const id = await criar(ana);
@@ -192,13 +202,13 @@ test('perder: só membro, só tarefa aberta, e vencida fica para o relógio', as
   const v = await t.one("select private.create_task_at($1,$2,'x','cozinha',2,3,3,'regras',$3,$4,null,null)", [ana, lista, at(60), T0]);
   await fails(t.one('select private.lose_task_at($1,$2,$3)', [ana, v, at(60)]), 'tarefa_indisponivel');
   await t.q('select private.process_expirations($1)', [at(60)]);
-  assert.equal(await neg(ana), 20);
+  assert.equal(await neg(ana), 10);
 });
 test('quem entrou depois não perde quando marcam como perdida', async () => {
   const id = await criar(ana);
   await t.rpc(cris, 'accept_invite', await t.rpc(ana, 'invite_member', g, 'cris@x.com'));
   await t.rpc(ana, 'lose_task', id);
-  assert.deepEqual([await neg(ana), await neg(cris)], [20, 0]);
+  assert.deepEqual([await neg(ana), await neg(cris)], [10, 0]);
 });
 test('perder e concluir ao mesmo tempo: só um vale', async () => {
   for (let i = 0; i < 6; i++) {
@@ -215,7 +225,7 @@ test('duas pessoas marcando como perdida não duplicam o prejuízo', async () =>
   const [a, b] = [await t.connect(), await t.connect()];
   await t.as(a, ana); await t.as(b, beto);
   await Promise.allSettled([a.query('select lose_task($1)', [id]), b.query('select lose_task($1)', [id])]);
-  assert.deepEqual([await neg(ana), await neg(beto)], [20, 20]);
+  assert.deepEqual([await neg(ana), await neg(beto)], [10, 10]);
 });
 
 const JPEG = (n = 500) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(n)]).toString('base64');

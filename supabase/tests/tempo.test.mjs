@@ -28,12 +28,12 @@ const neg = (u) => t.one('select negative from karma_balances where user_id=$1',
 const pos = (u) => t.one('select positive from karma_balances where user_id=$1', [u]);
 const lembretes = (u = ana) => t.q("select payload, silent from notification_outbox where kind='prazo' and user_id=$1 order by id", [u]);
 
-test('vencida: todos perdem os pontos originais, inclusive quem criou', async () => {
+test('vencida: todos dividem os pontos originais, inclusive quem criou', async () => {
   const id = await criar(at(60));
   assert.equal(await vencer(at(59, 59)), 0);
   assert.equal(await vencer(at(60)), 1);
   assert.equal(await t.one('select status from tasks where id=$1', [id]), 'perdida');
-  assert.deepEqual([await neg(ana), await neg(beto)], [20, 20]);
+  assert.deepEqual([await neg(ana), await neg(beto)], [10, 10]);
   assert.equal(await t.one("select count(*) from notification_outbox where kind='tarefa_perdida'"), 2);
 });
 test('quem entrou depois ou saiu antes não perde', async () => {
@@ -46,14 +46,14 @@ test('quem entrou depois ou saiu antes não perde', async () => {
 test('atrasado e repetido não duplica', async () => {
   await criar(at(60));
   assert.equal(await vencer(at(100)), 1); assert.equal(await vencer(at(100)), 0); assert.equal(await vencer(at(500)), 0);
-  assert.deepEqual([await neg(ana), await neg(beto)], [20, 20]);
+  assert.deepEqual([await neg(ana), await neg(beto)], [10, 10]);
 });
 test('dois processos ao mesmo tempo não duplicam', async () => {
   for (let i = 0; i < 10; i++) await criar(at(60 + i));
   const [a, b] = [await t.connect(), await t.connect()];
   await Promise.all([a, b].map((c) => c.query('select private.process_expirations($1)', [at(200)])));
   await vencer(at(200));
-  assert.deepEqual([await neg(ana), await neg(beto)], [200, 200]);
+  assert.deepEqual([await neg(ana), await neg(beto)], [100, 100]);
 });
 test('concluir e vencer ao mesmo tempo: só um vale', async () => {
   for (let i = 0; i < 6; i++) {

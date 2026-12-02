@@ -92,7 +92,7 @@ test('ao concluir, a oculta paga o valor real e revela', async () => {
 test('ao perder, a oculta cobra só o piso da faixa e revela', async () => {
   const id = await criar({ r: [0.5, 0.02, 0] });
   await t.q('select private.process_expirations($1)', [at(24 * 60)]);
-  assert.equal(await t.one('select negative from karma_balances where user_id=$1', [ana]), 5);
+  assert.equal(await t.one('select negative from karma_balances where user_id=$1', [ana]), 2.5); // piso 5, dividido por dois
   assert.equal((await tarefa(id)).revealed, 33);
 });
 test('multiplicador x1,5, x2 e x3 pelos pesos, e paga multiplicado', async () => {

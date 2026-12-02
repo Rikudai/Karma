@@ -100,7 +100,7 @@ test('o app 0.4.0 também ganha em dobro', async () => {
 test('perder durante o rush custa o valor normal', async () => {
   await abrir(sp('05T14:00'), sp('05T17:00'));
   await t.q('select private.lose_task_at($1,$2,$3)', [ana, await criar(), sp('05T15:00')]);
-  assert.equal(await t.one('select negative from karma_balances where user_id=$1', [ana]), 20);
+  assert.equal(await t.one('select negative from karma_balances where user_id=$1', [ana]), 10); // 20 sem dobro, dividido por dois
 });
 test('avisa todos que têm grupo, uma vez, só quando começa', async () => {
   await abrir(sp('05T14:00'), sp('05T17:00'));

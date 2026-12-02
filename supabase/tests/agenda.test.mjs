@@ -37,7 +37,7 @@ test('o pedido: toda terça de manhã, tirar o lixo até 23:59', async () => {
   await tick('2030-01-01T08:01:00'); await tick('2030-01-01T20:00:00'); assert.equal((await abertas()).length, 1);
   await vencer('2030-01-01T23:59:58'); assert.equal((await abertas()).length, 1);
   await vencer('2030-01-02T00:00:00'); assert.equal((await abertas()).length, 0);
-  assert.deepEqual([await neg(ana), await neg(beto)], [20, 20]);
+  assert.deepEqual([await neg(ana), await neg(beto)], [10, 10]); // o grupo divide os 20
   for (let d = 2; d <= 7; d++) await tick(`2030-01-0${d}T12:00:00`);
   assert.equal((await abertas()).length, 0);
   await tick('2030-01-08T08:00:00'); assert.equal((await abertas())[0].d, '2030-01-08');
@@ -138,7 +138,8 @@ test('quem entrou entre duas ocorrências só responde pela segunda', async () =
   const duda = await t.newUser('duda@x.com'); await entra(duda, 'duda@x.com');
   await vencer('2030-01-02T00:00:00'); assert.equal(await neg(duda), 0);
   await tick('2030-01-08T08:00:00'); await vencer('2030-01-09T00:00:00');
-  assert.deepEqual([await neg(duda), await neg(ana)], [20, 40]);
+  // Primeira: Ana e Beto dividem 20. Segunda: os três dividem 20, 6,66 para cada.
+  assert.deepEqual([await neg(duda), await neg(ana)], [6.66, 16.66]);
 });
 test('editar vale só para as próximas', async () => {
   const s = await agendar(); await tick('2030-01-01T08:00:00');
