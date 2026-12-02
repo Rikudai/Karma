@@ -4,9 +4,9 @@
 - Migrações em `supabase/migrations`, aplicadas em ordem. Nenhum segredo fica neste repositório.
 - Testes locais, sem Docker: `cd supabase/tests && npm ci && npm test` (Postgres 17 real e descartável).
 
-## Estado: publicado até a migração 17 (2026-12-02)
+## Estado: publicado até a migração 18 (2026-12-02)
 
-As 17 migrações estão aplicadas e o esquema é idêntico ao testado. Conta nova só nasce por login Google (ver o fim
+As 18 migrações estão aplicadas e o esquema é idêntico ao testado. Conta nova só nasce por login Google (ver o fim
 deste arquivo). As duas contas de teste foram criadas pelo administrador e as senhas ficam só em
 `.local/contas-de-teste.txt`, fora do Git. A tabela a seguir é o histórico das migrações 1 a 9.
 
@@ -106,6 +106,30 @@ Os apps 0.4.0 e 0.5.0 continuam funcionando, com pontos pela fórmula antiga. A 
 | titulos | 47 | `398587ef3b96e822a7dd45693215d59e` |
 
 Mudou o banco de palavras? Gere com `python docs/catalogo/lexico.py gerar` e publique o SQL como migração nova.
+
+## Migração 18: aplicada em 2026-12-02
+
+Tarefa perdida ou zerada sem responsável divide o valor cheio por igual entre quem estava nela e ainda está no grupo, como
+a conclusão. Com responsável, nada muda. O aviso `tarefa_perdida` leva em `points` a parte de cada um (arredondada) e
+ganha `total` e `people`, então o app 0.6.0 continua mostrando o número certo. Aplicada pelo CLI
+(`supabase db query --remote -f`). Esquema igual ao testado em 8 de 9 impressões digitais; `acessos` não aparece em
+modo somente leitura, e a 18 não muda acessos.
+
+| kind | n | md5 |
+|---|---|---|
+| colunas | 176 | `3f54ab0ddd0e5ee9ce9b63c11fd1fd7f` |
+| execucao | 62 | `5f6a08a9cdbd94914327693ab5960ea0` |
+| funcoes | 122 | `c9065ca4569c7bb5256313e19e840b03` |
+| gatilhos | 3 | `944fdcccfb51a2c26ae5912abe4361bb` |
+| indices | 56 | `e00fc8f9471817d2f1ff07a2382e470a` |
+| politicas | 16 | `72eb62d21b09a1fbb303aa557969f6c4` |
+| restricoes | 111 | `2c50b49db082d2b22e1da110bd9e1b95` |
+| titulos | 47 | `398587ef3b96e822a7dd45693215d59e` |
+
+No mesmo dia, os 5 agendamentos de antes da 0.6 (`words` nulo, pontos fixos da IA) foram recalculados pelo método de
+palavras: as palavras saíram do `nota()` do app, com a categoria de cada agendamento, e a faixa saiu de
+`private.word_range` no servidor, como se cada um tivesse sido salvo de novo na 0.6. As tarefas que já tinham nascido
+mantiveram o valor.
 
 ## Login com Google
 

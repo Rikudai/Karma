@@ -83,11 +83,14 @@ fun textoDe(a: Aviso, agora: Instant): TextoAviso? {
         "${hora(fim, ZoneId.systemDefault())}. Corre que o sofá não dá ponto.", "Bonus Rush")
     }
     "tarefa_atribuida" -> TextoAviso(s("title"), linha(pts(s("points")), falta), "${s("by")} deixou com você")
+    // Sem "people", o banco ainda não dividia o prejuízo: cada pessoa recebia o valor cheio.
     "tarefa_perdida" -> TextoAviso(s("title"), (if (s("by").isEmpty()) "O prazo acabou. " else "${s("by")} marcou como perdida. ") + when {
-      s("who").isEmpty() -> "Todos do grupo receberam"
-      s("mine") == "true" -> "Você recebeu"
-      else -> "${s("who")} recebeu"
-    } + " ${pts(s("points"))} de karma negativo.", "Tarefa perdida")
+      s("who").isEmpty() && (s("people").toIntOrNull() ?: 1) > 1 ->
+        "O grupo dividiu ${pts(s("total"))}: ${pts(s("points"))} de karma negativo para cada."
+      s("who").isEmpty() -> "Todos do grupo receberam ${pts(s("points"))} de karma negativo."
+      s("mine") == "true" -> "Você recebeu ${pts(s("points"))} de karma negativo."
+      else -> "${s("who")} recebeu ${pts(s("points"))} de karma negativo."
+    }, "Tarefa perdida")
     "categoria" -> {
       val (de, para) = Categoria.de(s("from")) to Categoria.de(s("to"))
       TextoAviso("Agora você é ${para.nome}", (if (para < de) "Subiu de ${de.nome}. " else "Caiu de ${de.nome}. ") + para.frase,

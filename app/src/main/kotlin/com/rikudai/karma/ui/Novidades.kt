@@ -41,8 +41,12 @@ data class Novidade(@DrawableRes val icone: Int, val cor: Tipo, val titulo: Stri
 
 /** Por versionCode. Cada versão nova acrescenta uma entrada, e o painel junta tudo que a pessoa ainda não viu. */
 val NOVIDADES: Map<Int, List<Novidade>> = mapOf(
+  7 to listOf(
+    Novidade(R.drawable.ui_grupo, Tipo.FAMILIA, "Prejuízo dividido", "Tarefa do grupo perdida ou zerada divide o karma negativo por igual, como os pontos de quem conclui."),
+    Novidade(R.drawable.ui_raio, Tipo.COMPRAS, "Valor surpresa", "O Karma calcula sozinho quanto a tarefa vale e conta assim que você cria."),
+  ),
   6 to listOf(
-    Novidade(R.drawable.ui_editar, Tipo.ORGANIZACAO, "Pontos por palavras", "Cada palavra da tarefa tem um valor, e os pontos são sorteados na faixa. Retirar o lixo vale de 5 a 60."),
+    Novidade(R.drawable.ui_editar, Tipo.ORGANIZACAO, "Pontos sorteados", "O Karma lê a tarefa e sorteia quanto ela vale."),
     Novidade(R.drawable.ui_raio, Tipo.COMPRAS, "Multiplicadores e valor oculto", "Às vezes a tarefa nasce valendo x1,5, x2 ou x3, que somam com o Bonus Rush. Às vezes o valor só aparece ao concluir."),
     Novidade(R.drawable.ui_repete, Tipo.ANIMAIS, "Tarefas Bônus", "Depois de 3 semanas, o Karma sugere de manhã o que vocês costumam fazer. Não dão prejuízo. Desligue em Ajustes."),
     Novidade(R.drawable.ui_titulo, Tipo.FAMILIA, "Temporadas", "Placar do mês em cada grupo: coroa para quem mais ganhou, chifres para quem ficou no negativo."),

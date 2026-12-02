@@ -144,6 +144,10 @@ class KarmaRepo(private val sb: SupabaseClient) {
       put("p_assignee", responsavel)
     }.decodeAs()
 
+  /** Uma tarefa, para mostrar quanto valeu o sorteio logo depois de criar. */
+  suspend fun tarefa(id: String): Tarefa? =
+    tabela("tasks").select(Columns.raw(Tarefa.COLUNAS)) { filter { eq("id", id) } }.decodeList<Tarefa>().firstOrNull()
+
   /** [pessoas] é quem fez a tarefa, e pode não incluir quem apertou o botão. */
   suspend fun concluir(tarefa: String, pessoas: List<String>): Conclusao = rpc("complete_task_by") {
     put("p_task", tarefa)

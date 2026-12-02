@@ -167,7 +167,7 @@ class TelasTest {
     tela.onNodeWithText("Criar tarefa").assertDoesNotExist()
     tela.onNodeWithText("O que precisa ser feito?").performTextInput("Tirar o lixo")
     tela.waitForIdle()
-    tela.onNodeWithText("5 a 60 pontos").assertIsDisplayed()
+    tela.onNodeWithText("pontos", substring = true).assertDoesNotExist()
     foto("nova-agora")
     tela.onNodeWithText("Repetir").performScrollTo().performClick()
     tela.onNodeWithText("Agendar tarefa").performScrollTo().performClick()
@@ -181,16 +181,19 @@ class TelasTest {
     assertEquals(listOf("lixo"), salvo!!.second.receita.objetos)
   }
 
-  @Test fun faixaMudaAoVivoComOsAdjetivos() {
-    mostrar("nova-faixa") {
-      FormularioTarefa(painel, g, false, false, Formulario.novo("l", LocalDate.now()), detector, voltar = {}) { _, _ -> }
+  @Test fun valorEAdjetivosNaoAparecemAntesDeCriar() {
+    var salvo: Nota? = null
+    mostrar("nova-sem-valor") {
+      FormularioTarefa(painel, g, false, false, Formulario.novo("l", LocalDate.now()), detector, voltar = {}) { _, a -> salvo = a }
     }
-    tela.onNodeWithText("O que precisa ser feito?").performTextInput("Retirar o lixo")
-    tela.onNodeWithText("5 a 60 pontos").assertExists()
-    tela.onNodeWithText("Pesado +10").performScrollTo().performClick()
-    tela.onNodeWithText("15 a 70 pontos").assertExists()
-    tela.onNode(hasText("Retirar o lixo")).performTextInput(" xyz")
-    tela.onNodeWithText("15 a 70 pontos").assertExists()
+    tela.onNodeWithText("Quanto ela vale você descobre depois de criar", substring = true).assertExists()
+    tela.onNodeWithText("O que precisa ser feito?").performTextInput("Levar o lixo bem pesado pra fora")
+    tela.onNodeWithText("pontos", substring = true).assertDoesNotExist()
+    tela.onNodeWithText("O que pesa", substring = true).assertDoesNotExist()
+    tela.onNodeWithText("Pesado", substring = true).assertDoesNotExist()
+    tela.onNodeWithText("Criar tarefa").performScrollTo().performClick()
+    // O app leu o adjetivo sozinho e mandou para o servidor sortear.
+    assertEquals(listOf("pesado"), salvo?.receita?.mods?.map { it.id })
   }
 
   @Test fun sugestaoDeTarefas() {

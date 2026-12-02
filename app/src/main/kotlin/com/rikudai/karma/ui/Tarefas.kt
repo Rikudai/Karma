@@ -77,15 +77,20 @@ import java.time.ZoneId
 
 fun pontos(n: Int) = if (n == 1) "1 ponto" else "$n pontos"
 
-/** Quem recebe o prejuízo se a tarefa for perdida ou zerar: quem ficou com ela ou, sem ninguém, o grupo todo. */
+/** Sem responsável e com mais gente no grupo, o prejuízo é dividido por igual, como os pontos de quem conclui. */
+fun prejuizoDividido(t: Tarefa, p: Painel) = !t.bonus && p.perfil(t.responsavel) == null && p.membrosDe(t.grupo).size > 1
+
+/** Quem recebe o prejuízo se a tarefa for perdida ou zerar: quem ficou com ela ou, sem ninguém, o grupo todo dividido. */
 fun prejuizo(t: Tarefa, p: Painel): String {
   if (t.bonus) return "ninguém recebe karma negativo, porque é Bônus"
   val quem = p.perfil(t.responsavel)
   // Na oculta, points é o piso da faixa: é só isso que se perde.
   val quanto = pontos(t.points) + if (t.oculta) ", o piso da faixa," else ""
+  val n = p.membrosDe(t.grupo).size
   return when {
-    quem == null -> "cada pessoa do grupo recebe $quanto de karma negativo"
-    quem.id == p.eu -> "você recebe $quanto de karma negativo"
+    quem == null && n > 1 -> "os $quanto viram karma negativo dividido entre as $n pessoas do grupo, " +
+      "${pontos(Math.round(Regras.parte(t.points, n)).toInt().coerceAtLeast(1))} para cada"
+    quem == null || quem.id == p.eu -> "você recebe $quanto de karma negativo"
     else -> "só ${quem.name} recebe $quanto de karma negativo"
   }
 }
@@ -170,7 +175,7 @@ fun Tarefas(p: Painel, g: Grupo, ocupado: Boolean, agora: Instant, vm: Acoes, ab
     "perder" -> if (t.bonus) Confirmar("Dispensar a tarefa Bônus?", "\"${t.title}\" sai da lista sem prejuízo e não volta a ser sugerida nas próximas semanas.",
       "Dispensar", fechar) { vm.dispensar(t) }
       else Confirmar("Marcar como perdida?", "\"${t.title}\" sai da lista e ${prejuizo(t, p)}" +
-        (if (t.oculta) "" else ", o valor cheio") + ". Não dá para desfazer.", "Perder", fechar) { vm.perder(t) }
+        (if (t.oculta || prejuizoDividido(t, p)) "" else ", o valor cheio") + ". Não dá para desfazer.", "Perder", fechar) { vm.perder(t) }
     "cancelar" -> Confirmar("Cancelar a tarefa?", "\"${t.title}\" sai da lista sem prejuízo para ninguém.", "Cancelar tarefa", fechar) { vm.cancelar(t) }
     "detalhes" -> Detalhes(t, p, agora, ocupado, listas.firstOrNull { it.id == t.lista }?.name, { vm.atribuir(t, it) },
       { dialogo = it }, fechar)
@@ -241,10 +246,21 @@ fun EtiquetaBonus() {
     .padding(horizontal = 6.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, color = LocalKarma.current.positivo)
 }
 
+/** "x2", "x1,5". */
+fun textoMultiplicador(m: Double) = "x" + if (m % 1.0 == 0.0) "${m.toInt()}" else "$m".replace('.', ',')
+
+/** O recado logo depois de criar: é a primeira vez que a pessoa vê quanto a tarefa vale. */
+fun criada(t: Tarefa?): String = when {
+  t == null -> "Tarefa criada."
+  t.oculta -> "Tarefa criada. O valor fica escondido até ela fechar."
+  t.multiplicador > 1.0 -> "Tarefa criada: vale ${pontos(t.cheio)}, com ${textoMultiplicador(t.multiplicador)}!"
+  else -> "Tarefa criada: vale ${pontos(t.cheio)}."
+}
+
 /** "x2": multiplicador sorteado ao criar a tarefa. */
 @Composable
 fun SeloMultiplicador(m: Double, modifier: Modifier = Modifier) {
-  val texto = "x" + if (m % 1.0 == 0.0) "${m.toInt()}" else "$m".replace('.', ',')
+  val texto = textoMultiplicador(m)
   Text(texto, modifier.clip(RoundedCornerShape(8.dp)).background(LocalKarma.current.urgente.copy(alpha = 0.2f))
     .padding(horizontal = 6.dp, vertical = 2.dp).semantics { contentDescription = "Pontos multiplicados por $texto" },
     style = MaterialTheme.typography.labelLarge, color = LocalKarma.current.urgente)

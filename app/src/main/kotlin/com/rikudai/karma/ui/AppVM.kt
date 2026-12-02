@@ -387,7 +387,11 @@ class AppVM(app: Application) : AndroidViewModel(app), Acoes {
   }
 
   override fun criarTarefa(lista: String, titulo: String, a: Nota, prazo: Instant?, responsavel: String?, depois: () -> Unit) =
-    agir(depois) { g.repo.criarTarefa(lista, titulo, a, prazo, responsavel) }
+    agir(depois) {
+      val id = g.repo.criarTarefa(lista, titulo, a, prazo, responsavel)
+      // O valor é sorteado no servidor e só aparece agora. Sem rede para ler, a tarefa já foi criada: só não diz quanto.
+      _recados.send(criada(runCatching { g.repo.tarefa(id) }.getOrNull()))
+    }
 
   override fun agendar(lista: String, titulo: String, a: Nota, r: Repeticao, responsavel: String?, depois: () -> Unit) =
     agir(depois) { g.repo.agendar(lista, titulo, a, r, responsavel) }

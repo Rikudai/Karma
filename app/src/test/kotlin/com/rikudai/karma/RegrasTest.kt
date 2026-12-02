@@ -12,7 +12,6 @@ import com.rikudai.karma.dominio.tempoRestante
 import com.rikudai.karma.dados.LinhaPlacar
 import com.rikudai.karma.dados.Temporada
 import com.rikudai.karma.palavras.Detector
-import com.rikudai.karma.ui.AjustesDaNota
 import com.rikudai.karma.ui.Formulario
 import com.rikudai.karma.ui.faltaParaReset
 import com.rikudai.karma.ui.nota
@@ -66,25 +65,20 @@ class RegrasTest {
 
   private val detector by lazy { Detector(File("src/main/assets/palavras.json").readText()) }
 
-  @Test fun notaJuntaOQueOTituloDizComOQueAPessoaToca() {
-    val (n, f) = nota(detector, "levar o lixo bem pesado pra fora", AjustesDaNota())
+  @Test fun notaLeOsAdjetivosSozinha() {
+    val n = nota(detector, "levar o lixo bem pesado pra fora")
     assertEquals(Tipo.LIMPEZA, n.tipo)
     assertEquals(listOf("pesado"), n.receita.mods.map { it.id })
-    assertEquals(20 to 75, f.minimo to f.maximo)
-    // Desligar o adjetivo volta à faixa da palavra; ligar outro soma.
-    assertEquals(5 to 60, nota(detector, "retirar o lixo", AjustesDaNota()).second.let { it.minimo to it.maximo })
-    val semPeso = nota(detector, "levar o lixo bem pesado pra fora", AjustesDaNota(desligados = listOf("pesado"))).second
-    assertEquals(5 to 60, semPeso.minimo to semPeso.maximo)
-    val comChuva = nota(detector, "retirar o lixo", AjustesDaNota(ligados = listOf("chuva"))).second
-    assertTrue(comChuva.minimo > 5)
-    // Adjetivo de outra categoria não entra, mesmo ligado à mão.
-    assertTrue(nota(detector, "retirar o lixo", AjustesDaNota(ligados = listOf("online"))).first.receita.mods.isEmpty())
-    // Categoria escolhida à mão vence a do dicionário.
-    assertEquals(Tipo.FAMILIA, nota(detector, "retirar o lixo", AjustesDaNota(tipo = "familia")).first.tipo)
+    assertEquals(20 to 75, detector.faixa(n.receita).let { it.minimo to it.maximo })
+    assertEquals(5 to 60, detector.faixa(nota(detector, "retirar o lixo").receita).let { it.minimo to it.maximo })
+    // Categoria escolhida à mão vence a do dicionário, e adjetivo de outra categoria cai fora.
+    assertEquals(Tipo.FAMILIA, nota(detector, "retirar o lixo", Tipo.FAMILIA).tipo)
+    val outra = nota(detector, "levar o lixo bem pesado pra fora", Tipo.FINANCAS)
+    assertTrue(outra.receita.mods.all { m -> detector.modificadores.first { it.id == m.id }.valePara(outra.tipo) })
   }
 
   @Test fun fraseDesconhecidaSorteiaDeUmACem() {
-    val f = nota(detector, "xyzzy qwerty", AjustesDaNota()).second
+    val f = detector.faixa(nota(detector, "xyzzy qwerty").receita)
     assertEquals(Triple(1, 100, "sorte"), Triple(f.minimo, f.maximo, f.motor))
   }
 

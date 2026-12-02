@@ -53,6 +53,7 @@ import com.rikudai.karma.ui.Principal
 import com.rikudai.karma.ui.Sessao
 import com.rikudai.karma.ui.TelaDeRealizadas
 import com.rikudai.karma.ui.partes
+import com.rikudai.karma.ui.criada
 import com.rikudai.karma.ui.prejuizo
 import java.time.Instant
 import java.time.LocalTime
@@ -160,7 +161,8 @@ class AcoesDemo(inicio: Estado = Amostra.estado(), private val recado: (String) 
   override fun perder(t: Tarefa) {
     val p = e.painel ?: return
     tirar(t)
-    (t.responsavel?.let(::listOf) ?: p.membrosDe(t.grupo).map { it.id }).forEach { mudarSaldo(it, 0.0, t.points.toDouble()) }
+    val quem = t.responsavel?.let(::listOf) ?: p.membrosDe(t.grupo).map { it.id }
+    quem.forEach { mudarSaldo(it, 0.0, Regras.parte(t.points, quem.size)) }
     recado("Tarefa perdida: ${prejuizo(t, p)}.")
   }
   override fun cancelar(t: Tarefa) = tirar(t)
@@ -175,10 +177,11 @@ class AcoesDemo(inicio: Estado = Amostra.estado(), private val recado: (String) 
     painel { p -> p.copy(tarefas = p.tarefas.map { if (it.id == t.id) it.copy(responsavel = pessoa) else it }) }
   override fun criarTarefa(lista: String, titulo: String, a: Nota, prazo: Instant?, responsavel: String?, depois: () -> Unit) {
     val (pontos, f) = sorteio(a)
-    painel { p ->
-      p.copy(tarefas = p.tarefas + Tarefa(novo(), lista, p.listas.first { it.id == lista }.grupo, p.eu, titulo, a.tipo.slug, pontos, f.motor,
-        Instant.now().toString(), prazo?.toString(), responsavel = responsavel, minimo = f.minimo, maximo = f.maximo))
-    }
+    val p0 = e.painel ?: return
+    val t = Tarefa(novo(), lista, p0.listas.first { it.id == lista }.grupo, p0.eu, titulo, a.tipo.slug, pontos, f.motor,
+      Instant.now().toString(), prazo?.toString(), responsavel = responsavel, minimo = f.minimo, maximo = f.maximo)
+    painel { p -> p.copy(tarefas = p.tarefas + t) }
+    recado(criada(t))
     depois()
   }
   override fun agendar(lista: String, titulo: String, a: Nota, r: Repeticao, responsavel: String?, depois: () -> Unit) {

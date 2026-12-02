@@ -117,7 +117,7 @@ class RevisaoTest {
     tela.onNodeWithText("Repetir").performScrollTo().performClick()
     tela.onNodeWithText("ter").performScrollTo().performClick()
     r.emulateSavedInstanceStateRestore()
-    tela.onNodeWithText("5 a 60 pontos").assertExists()
+    tela.onNodeWithText("Tirar o lixo").assertExists()
     tela.onNodeWithText("Agendar tarefa").performScrollTo().performClick()
     assertEquals(listOf("Tirar o lixo", listOf(2)), listOf(salvo?.titulo, salvo?.dias))
   }

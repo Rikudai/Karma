@@ -453,8 +453,9 @@ class Versao5Test {
   }
   @Test fun novidadesDaVersao() {
     assertEquals(listOf("Quem fez?", "Bonus Rush"), novidadesDesde(4, 5).map { it.titulo })
-    assertEquals(listOf("Pontos por palavras", "Multiplicadores e valor oculto", "Tarefas Bônus", "Temporadas", "Sem IA no aparelho"),
+    assertEquals(listOf("Pontos sorteados", "Multiplicadores e valor oculto", "Tarefas Bônus", "Temporadas", "Sem IA no aparelho"),
       novidadesDesde(5, 6).map { it.titulo })
-    assertEquals(6, BuildConfig.VERSION_CODE); assertEquals("0.6.0", BuildConfig.VERSION_NAME.substringBefore('-'))
+    assertEquals(listOf("Prejuízo dividido", "Valor surpresa"), novidadesDesde(6, 7).map { it.titulo })
+    assertEquals(7, BuildConfig.VERSION_CODE); assertEquals("0.6.1", BuildConfig.VERSION_NAME.substringBefore('-'))
   }
 }

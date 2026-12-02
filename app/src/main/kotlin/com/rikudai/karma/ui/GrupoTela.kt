@@ -81,7 +81,8 @@ fun AgendaDoGrupo(p: Painel, g: Grupo, proximas: List<Proxima>?, ocupado: Boolea
             Column(Modifier.weight(1f)) {
               Text(a.title, style = MaterialTheme.typography.titleMedium)
               Text(descrever(a), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              Text(listOfNotNull(pontos(a.points), p.perfil(a.responsavel)?.name?.let { "com $it" }, "pausado".takeIf { a.paused },
+              // Com palavras, o valor de cada ocorrência é sorteado quando ela nasce: só o antigo, fixo, aparece aqui.
+              Text(listOfNotNull(pontos(a.points).takeIf { a.words == null }, p.perfil(a.responsavel)?.name?.let { "com $it" }, "pausado".takeIf { a.paused },
                 a.pulada?.let { "pula " + diaPorExtenso(LocalDate.parse(it), hoje) }).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -113,7 +114,7 @@ fun AgendaDoGrupo(p: Painel, g: Grupo, proximas: List<Proxima>?, ocupado: Boolea
               style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
           p.perfil(agenda?.responsavel)?.let { Retrato(it, 28.dp) }
-          Text(pontos(x.points))
+          if (agenda?.words == null) Text(pontos(x.points))
         }
       }
     }

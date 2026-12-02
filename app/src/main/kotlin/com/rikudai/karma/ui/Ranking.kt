@@ -101,7 +101,7 @@ fun Ranking(p: Painel, voltar: () -> Unit) {
         "Concluir uma tarefa" to "Ao concluir, o app pergunta quem fez. Quem fez ganha o valor do momento e apaga 5% do próprio karma negativo.",
         "Fazer em mais gente" to "O valor é dividido por igual entre quem fez. Cada pessoa conta a tarefa como sua.",
         "Bonus Rush" to "Em todo fim de semana, por 2 a 12 horas sorteadas, concluir vale o dobro. O horário é surpresa.",
-        "Perder ou deixar zerar" to "Custa o valor cheio em karma negativo: só para quem ficou com a tarefa ou, sem ninguém, para cada pessoa do grupo.",
+        "Perder ou deixar zerar" to "Custa o valor cheio em karma negativo para quem ficou com a tarefa. Sem ninguém, o grupo divide o valor por igual.",
         "Dia sem concluir nada" to "Tira 10 pontos do karma positivo.",
         "Limite" to "Cada lado vai de 0 a 1500.",
       ).forEach { (t, d) ->

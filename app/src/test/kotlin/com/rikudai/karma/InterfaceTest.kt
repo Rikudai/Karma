@@ -56,6 +56,7 @@ import com.rikudai.karma.ui.Principal
 import com.rikudai.karma.ui.TemaKarma
 import com.rikudai.karma.ui.icone
 import com.rikudai.karma.ui.porUrgencia
+import com.rikudai.karma.ui.criada
 import com.rikudai.karma.ui.prejuizo
 import java.io.File
 import java.io.IOException
@@ -228,10 +229,23 @@ class InterfaceTest {
   @Test fun semResponsavelOGrupoTodoPerde() {
     val p = Amostra.painel()
     fun t(id: String) = p.tarefas.first { it.id == id }
-    assertEquals("cada pessoa do grupo recebe 45 pontos de karma negativo", prejuizo(t("3"), p))
+    // 45 / 2 = 22,5: o aviso arredonda como o servidor, para 23.
+    assertEquals("os 45 pontos viram karma negativo dividido entre as 2 pessoas do grupo, 23 pontos para cada", prejuizo(t("3"), p))
     assertEquals("só Beto recebe 6 pontos de karma negativo", prejuizo(t("2"), p))
     assertEquals("você recebe 20 pontos de karma negativo", prejuizo(t("1"), p))
-    assertEquals("quem saiu não é mais responsável", "cada pessoa do grupo recebe 20 pontos de karma negativo", prejuizo(t("1").copy(responsavel = "x"), p))
+    assertEquals("quem saiu não é mais responsável", "os 20 pontos viram karma negativo dividido entre as 2 pessoas do grupo, 10 pontos para cada",
+      prejuizo(t("1").copy(responsavel = "x"), p))
+    val sozinho = p.copy(membros = p.membros.filter { it.grupo != "g" || it.pessoa == "a" })
+    assertEquals("sozinho no grupo, fica tudo com você", "você recebe 45 pontos de karma negativo", prejuizo(t("3"), sozinho))
+  }
+
+  @Test fun valorAparecePrimeiroDepoisDeCriar() {
+    val p = Amostra.painel()
+    val dobrada = p.tarefas.first { it.id == "3" } // 45 com x2
+    assertEquals("Tarefa criada: vale 90 pontos, com x2!", criada(dobrada))
+    assertEquals("Tarefa criada: vale 20 pontos.", criada(p.tarefas.first { it.id == "1" }))
+    assertEquals("Tarefa criada. O valor fica escondido até ela fechar.", criada(dobrada.copy(oculta = true)))
+    assertEquals("sem rede para ler a tarefa, só confirma", "Tarefa criada.", criada(null))
   }
 
   @Test fun botoesPequenosContinuamFaceisDeTocar() {
@@ -472,6 +486,8 @@ class InterfaceTest {
     fun perda(j: String) = t("tarefa_perdida", j)[2]
     assertEquals("Ana marcou como perdida. Todos do grupo receberam 20 pontos de karma negativo.", perda("""{"by":"Ana","title":"Louça","points":20}"""))
     assertEquals("O prazo acabou. Todos do grupo receberam 20 pontos de karma negativo.", perda("""{"by":null,"who":null,"mine":true,"title":"Louça","points":20}"""))
+    assertEquals("O prazo acabou. O grupo dividiu 20 pontos: 10 pontos de karma negativo para cada.",
+      perda("""{"by":null,"who":null,"mine":true,"title":"Louça","points":10,"total":20,"people":2}"""))
     assertEquals("O prazo acabou. Você recebeu 20 pontos de karma negativo.", perda("""{"by":null,"who":"Beto","mine":true,"title":"Louça","points":20}"""))
     assertEquals("Ana marcou como perdida. Beto recebeu 20 pontos de karma negativo.", perda("""{"by":"Ana","who":"Beto","mine":false,"title":"Louça","points":20}"""))
     assertEquals(listOf("Título lendário desbloqueado", "Fênix"), t("titulo", """{"slug":"fenix","name":"Fênix","tier":"lendario"}""").take(2))
