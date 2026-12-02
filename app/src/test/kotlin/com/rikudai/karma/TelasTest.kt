@@ -1,5 +1,7 @@
 package com.rikudai.karma
 
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.isToggleable
 import com.rikudai.karma.ui.SugestaoDeTarefas
 import com.rikudai.karma.palavras.Detector
 import com.rikudai.karma.dados.Nota
@@ -194,8 +196,9 @@ class TelasTest {
   @Test fun sugestaoDeTarefas() {
     var pedido: Pair<String, Boolean>? = null
     mostrar("sugestao") { SugestaoDeTarefas(painel, false) { g, l -> pedido = g to l } }
-    tela.onNodeWithText("Sugestão de tarefas").assertIsDisplayed()
-    tela.onNodeWithText("Nossa casa").performClick()
+    // Com um grupo só, a linha do switch também se chama "Sugestão de tarefas".
+    tela.onAllNodesWithText("Sugestão de tarefas").onFirst().assertIsDisplayed()
+    tela.onNode(isToggleable()).performClick()
     assertEquals("g" to false, pedido)
   }
 }

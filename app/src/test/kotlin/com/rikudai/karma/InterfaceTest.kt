@@ -1,5 +1,6 @@
 package com.rikudai.karma
 
+import androidx.compose.ui.test.SemanticsMatcher
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -330,7 +331,6 @@ class InterfaceTest {
     app()
     tela.onNodeWithContentDescription("Nova tarefa").performClick()
     tela.onNodeWithText("O que precisa ser feito?").performTextInput("Regar as plantas")
-    tela.onNodeWithText("Avaliar tarefa").performClick()
     tela.onNodeWithText("Beto").performScrollTo().performClick()
     foto("app-nova")
     tela.onNodeWithText("Criar tarefa").performScrollTo().performClick()
@@ -345,10 +345,15 @@ class InterfaceTest {
   @Test fun valorOcultoMultiplicadorEBonusNaLista() {
     app()
     foto("app-06-lista")
-    tela.onAllNodesWithContentDescription("Valor oculto").onFirst().assertExists()
-    tela.onNodeWithContentDescription("Pontos multiplicados por x2").assertExists()
-    tela.onAllNodesWithText("Bônus").onFirst().assertExists()
+    // A lista é preguiçosa: só existe o que está na tela, então rola até cada cartão.
+    fun rolar(m: SemanticsMatcher) = tela.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(m)
+    rolar(hasContentDescription("Dispensar: Lavar a louça"))
     tela.onNodeWithContentDescription("Dispensar: Lavar a louça").assertExists()
+    tela.onAllNodesWithText("Bônus").onFirst().assertExists()
+    rolar(hasContentDescription("Concluir: Compras do mês"))
+    tela.onNodeWithContentDescription("Pontos multiplicados por x2", useUnmergedTree = true).assertExists()
+    rolar(hasContentDescription("Concluir: Organizar a despensa"))
+    tela.onAllNodesWithContentDescription("Valor oculto", useUnmergedTree = true).onFirst().assertExists()
   }
 
   @Test fun placarDaTemporadaComCoroaEChifres() {

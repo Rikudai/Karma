@@ -1,5 +1,7 @@
 package com.rikudai.karma
 
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import android.app.Notification
 import android.graphics.Bitmap
 import android.provider.Settings
@@ -142,7 +144,8 @@ class Versao5Test {
   private fun marcar(nome: String) = tela.onNode(isToggleable() and hasText(nome) and hasAnyAncestor(isDialog()))
   private fun concluir(titulo: String) {
     rolarAte("Concluir: $titulo")
-    tela.onNodeWithContentDescription("Concluir: $titulo").performClick()
+    // Pela ação de acessibilidade: o botão pode ficar sob o + depois de rolar, e o toque iria para ele.
+    tela.onNodeWithContentDescription("Concluir: $titulo").performSemanticsAction(SemanticsActions.OnClick)
   }
   private fun saldos(vararg ids: String) = ids.map { vm.e.painel!!.saldo(it).positive }
   private fun aberta(id: String) = vm.e.painel!!.tarefas.any { it.id == id }
@@ -450,6 +453,8 @@ class Versao5Test {
   }
   @Test fun novidadesDaVersao() {
     assertEquals(listOf("Quem fez?", "Bonus Rush"), novidadesDesde(4, 5).map { it.titulo })
-    assertEquals(5, BuildConfig.VERSION_CODE); assertEquals("0.5.0", BuildConfig.VERSION_NAME.substringBefore('-'))
+    assertEquals(listOf("Pontos por palavras", "Multiplicadores e valor oculto", "Tarefas Bônus", "Temporadas", "Sem IA no aparelho"),
+      novidadesDesde(5, 6).map { it.titulo })
+    assertEquals(6, BuildConfig.VERSION_CODE); assertEquals("0.6.0", BuildConfig.VERSION_NAME.substringBefore('-'))
   }
 }

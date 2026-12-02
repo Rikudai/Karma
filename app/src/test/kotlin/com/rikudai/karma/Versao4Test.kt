@@ -197,7 +197,8 @@ class Versao4Test {
     val p = Amostra.painel().copy(perfis = listOf(Perfil("a", "Maximilianoooooooooooooooo", titulo = "divindade"), Perfil("b", "Beto", titulo = "socio_sofa", tituloAlt = true)))
     principal(Amostra.estado().copy(painel = p), fonte = 1.5f)
     foto("placa-longa")
-    tela.onNodeWithText("+1130", substring = true).assertIsDisplayed()
+    // O placar mostra o saldo da temporada: 320 ganhos e 40 perdidos.
+    tela.onNodeWithText("+280", substring = true).assertIsDisplayed()
     tela.onNodeWithText("Sócia do sofá", substring = true).assertExists()
   }
   @Test fun grupoGrandeUsaFichasQueRolam() {
