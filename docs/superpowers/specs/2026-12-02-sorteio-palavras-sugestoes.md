@@ -168,11 +168,20 @@ Ele aparece em Ajustes para o grupo atual, e qualquer membro pode mudar.
 Ordem: migração 15 e testes → app 0.6 parte 1 (dicionário, sorteio, remoção das IAs) → migração 16 e testes →
 app parte 2 (Bônus e switch). Cada etapa termina com os testes passando.
 
-## 8. Decisões para você
+## 8. Decisões tomadas (2026-12-02)
 
-1. **Rush com multiplicador:** multiplicativo (x2 × x2 = x4, recomendado) ou aditivo (x3)? E o teto de 300 por tarefa?
-2. **Perda de tarefa oculta:** cobrar o piso da faixa (recomendado), nada, ou o valor real?
-3. **Switch de sugestão:** por grupo, qualquer membro muda (recomendado), ou por pessoa?
-4. **Chance diária:** a fórmula com cota restante `0,7ⁿ·R/D` (recomendada, espalha na semana) ou moeda fixa de 50% reduzida por tarefa (`0,5·0,7ⁿ`), que tende a gastar a cota no começo da semana?
-5. **Só modificador, sem objeto nem verbo** ("algo bem pesado"): tratar como fora do dicionário (1..100) ou usar uma base genérica de 5..40 com os mods?
-6. **Chances:** 5% oculto e 10% multiplicador, com x1,5, x2 e x3. Quer outros valores?
+1. **Rush com multiplicador:** multiplicativo (x2 com Rush dá x4), com teto de 300 pontos por tarefa.
+2. **Perda de tarefa oculta:** cobra o piso da faixa. Ao concluir ou perder, o valor aparece com um efeito de revelação na tela.
+3. **Switch de sugestão:** por grupo, qualquer membro liga e desliga. Desligar cancela as Bônus abertas.
+4. **Chance diária:** `0,7ⁿ · R / D`.
+5. **Só modificador:** base de 5 a 40 com os adjetivos aplicados.
+6. **Chances:** 5% oculto e 10% multiplicador, com x1,5, x2 e x3. A interface não mostra as chances.
+
+Pedidos que vieram depois:
+
+- **Repetição:** palavra ou adjetivo repetido conta uma vez, com o grau mais forte. Vale no app e no servidor.
+- **Temporadas:** cada mês é uma temporada ("Temporada de Dezembro"), no horário de São Paulo.
+  - O placar do grupo soma o karma positivo das conclusões e o negativo das perdas de tarefas do grupo no mês.
+  - Coroa para quem mais ganhou (empate não tem coroa) e chifres para quem perdeu mais do que ganhou.
+  - Mostra quantos dias faltam para a próxima temporada.
+  - O reset zera só o placar: o saldo de karma, os níveis e os títulos continuam (`public.season_board`, migração 17).

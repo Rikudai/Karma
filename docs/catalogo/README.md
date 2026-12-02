@@ -1,21 +1,27 @@
-# Catálogo de tarefas sem IA
+# Banco de palavras
 
-Pesquisa e proposta de 2026-12-02 para trocar a IA local (Gemini Nano e Gemma) por um catálogo de tarefas
-com pontos definidos, palavras-chave que mudam o valor e um detector inspirado no Scribblenauts.
+Desde a 0.6.0 o Karma não usa IA para avaliar tarefas. Cada palavra conhecida tem um valor, a frase soma ou multiplica
+os valores e o servidor sorteia os pontos dentro da faixa. A ideia vem do Scribblenauts (seção 2).
+Desenho completo: `docs/superpowers/specs/2026-12-02-sorteio-palavras-sugestoes.md`.
 
 | Arquivo | O que é |
 |---|---|
-| `tarefas.json` | O catálogo: 144 tarefas nas 12 categorias e 38 modificadores. É a fonte da verdade. |
-| `TAREFAS.md` | A mesma lista em tabela, para revisar os valores. É gerada, não edite à mão. |
-| `lexico.py` | Gerador de palavras-chave e detector de referência. Só usa a biblioteca padrão do Python. |
-| `lexico.json` | Gerado: 7.986 formas escritas (conjugações, plurais, gênero) apontando para verbos, objetos e modificadores. |
+| `palavras.json` | A fonte da verdade, editada à mão: 1.210 objetos, 356 verbos, 38 modificadores, graus e negação. |
+| `lexico.py` | Gera as flexões (conjugação, plural, gênero) e todas as saídas abaixo, e tem o detector de referência. |
+| `PALAVRAS.md` | O banco em tabela, para revisar valores. Gerado. |
+| `vetores.json` | Frases com a receita e a faixa esperadas. O teste do app e o do banco conferem contra elas. Gerado. |
+| `app/src/main/assets/palavras.json` | O que o app lê: 8.006 formas escritas e os valores. Gerado. |
+| `supabase/migrations/20261202000015_palavras.sql` | O banco de palavras no servidor (`private.words`). Gerado. |
 
 ```sh
-python docs/catalogo/lexico.py gerar      # depois de editar tarefas.json
-python docs/catalogo/lexico.py tabela     # atualiza TAREFAS.md
+python docs/catalogo/lexico.py gerar      # depois de editar palavras.json
 python docs/catalogo/lexico.py medir      # confere as 60 frases de docs/ia/gold.py
 python docs/catalogo/lexico.py detectar "levar o lixo bem pesado pra fora"
 ```
+
+Mudou o banco? Rode `gerar` e publique o SQL gerado como **migração nova** (copie o arquivo com o próximo número). A 15
+já foi aplicada e não roda de novo. O app precisa de uma versão nova com o asset atualizado; o servidor recusa palavra
+que não conhece (`palavras_invalidas`).
 
 ## 1. O que os outros apps fazem
 
@@ -63,78 +69,48 @@ O que trouxemos para o Karma:
 
 | Scribblenauts | Karma |
 |---|---|
-| Substantivo → objeto | Verbo + objeto → tarefa do catálogo |
-| Muitas grafias, um id | `lexico.json`: "tira", "tirei", "retirar", "jogar fora" → verbo `tirar` |
-| Categoria com propriedades | Categoria com faixa de pontos e modificadores próprios |
+| Substantivo → objeto | Cada palavra → um lema com valor próprio |
+| Muitas grafias, um id | Formas geradas: "tira", "tirei", "tirando" → verbo `tirar` |
+| Categoria com propriedades | Objeto e verbo com faixa e categoria |
 | Adjetivo muda propriedades | Modificador soma ou multiplica a faixa |
 | Adjetivo só onde faz sentido | Cada modificador lista as categorias em que vale |
-| Pergunta no homônimo | Empate entre tarefas: o app pergunta qual era |
+| Pergunta no homônimo | Palavra que é verbo e objeto: decide pela posição na frase |
 | Corretor ortográfico | Distância de edição com desempate pelo contexto |
 
-## 3. O detector
+## 3. Como a pontuação funciona
 
-`detectar()` em `lexico.py` é a referência para portar para Kotlin. Os passos:
+| Palavra | Valor | Exemplo |
+|---|---|---|
+| Objeto | Faixa própria | lixo 5 a 60, louça 12 a 25, faxina 70 a 100 |
+| Verbo | Faixa própria; com objeto, vale a média das duas | regar 11 a 24 |
+| Verbo genérico | Nenhum: o objeto decide | tirar, levar, fazer, ir, lavar |
+| Outro objeto | Soma 30% da faixa dele, até 2 | "louça e panelas" |
+| Modificador | Soma ou multiplica, só nas categorias dele | pesado +10, grande x1,3, rápido −5 |
+| Grau | Amplia o modificador seguinte | muito x1,5, mega x2, meio x0,5 |
+| Negação | Cancela o modificador até 3 palavras depois | "não está pesado" |
 
-1. **Normaliza:** minúsculas, sem acento, sem pontuação.
-2. **Corrige erros de digitação.** Vale para palavras com 4 letras ou mais. A distância é 1 até 7 letras e 2 a partir de 8, com a mesma inicial.
-   Desempata, nesta ordem: pela palavra vizinha ("casa intera" vira "casa inteira"), pelo único objeto ("lixu" vira "lixo"),
-   pelo contexto ("lavr a louca" vira lavar, não lavrar) e por formas do mesmo verbo. Se ainda houver empate, só sugere.
-3. **Casa o trecho mais longo primeiro** ("jogar fora" antes de "jogar"). São duas camadas independentes:
-   tarefa (verbos e objetos) e modificadores. Assim "pano na casa" não engole "casa inteira".
-4. **Escolhe a tarefa.** O objeto vale 3, com bônus para a expressão mais longa, para o objeto exclusivo de uma tarefa e para o primeiro
-   objeto da frase. Verbo raro vale 2 e verbo genérico ("ir", "fazer") vale 1. Palavra que é verbo e substantivo ("consulta", "compra")
-   é verbo no começo da frase e objeto depois de artigo ou de outro verbo. Se o 2º colocado ficar a menos de 1 ponto,
-   o app pergunta. Empate exato: vence a que vem antes no catálogo.
-5. **Aplica os modificadores.** Palavra de grau antes ("muito", "bem", "super") multiplica o efeito. "Não" até
-   duas palavras antes cancela. Modificador de outra categoria é ignorado e informado.
-6. **Calcula a faixa.** Primeiro a soma, depois o fator, nos dois extremos. O resultado fica entre 5 e 100.
-   O servidor sorteia dentro da faixa. Tarefa fixa tem mínimo igual ao máximo.
-7. **Sugere chips.** Os modificadores próprios da tarefa e os que valem para todas aparecem para tocar.
-   Os que vieram do texto já chegam marcados. Cada toque refaz a faixa na hora.
+- **Repetição não soma:** "lixo lixo pesado pesado" conta "lixo" e "pesado" uma vez, com o grau mais forte.
+- **Só modificador:** "algo bem pesado" vale de 5 a 40, com os modificadores aplicados.
+- **Nada conhecido:** sorteio livre de 1 a 100.
+- O resultado fica entre 5 e 100 (exceto o sorteio livre). O detector corrige erros de digitação pelo contexto
+  ("lavr a louca" vira lavar) e decide verbo ou substantivo pela posição ("compra do mês", "lava a louça").
 
-Resultados reais:
+**Medição** contra as 60 frases de `docs/ia/gold.py`: a categoria saiu certa em 55, e os pontos que a IA antiga dava
+caem dentro da faixa em 41. As que ficam fora quase sempre erram por poucos pontos.
 
-| Texto | Tarefa | Faixa | Conta |
-|---|---|---|---|
-| levar o lixo bem pesado pra fora | Retirar o lixo | 20 a 75 | 5-60, Pesado +10 ×1,5 |
-| tirar o lixo reciclável, não está pesado | Retirar o lixo | 10 a 65 | 5-60, Reciclável +5 ("pesado" negado) |
-| lixu do banheiro nojento | Retirar o lixo | 15 a 70 | corrigiu "lixu", Nojento +10 |
-| passar pano na casa intera | Passar pano no chão | 43 a 60 | corrigiu "intera", Vários cômodos +15 |
-| louça do churrasco | Lavar a louça | 24 a 37 | Para muita gente +12; pergunta se era guardar |
-| marcar consulta no dentista | Marcar consulta | 7 | fixo |
-| trocar a lâmpada do quarto rapidinho | Trocar lâmpada | 5 a 9 | Rápido −5 |
+## 4. Sorteio, valor oculto e multiplicador
 
-**Medição** contra as 60 frases de `docs/ia/gold.py`: a categoria saiu certa em 59 de 60, e todas as frases foram reconhecidas.
-Os pontos que a IA dava ficaram dentro da faixa do catálogo em 56 de 60. As diferenças são casos em que o modificador
-do texto mudou a faixa de propósito, como "lavar os tênis **na mão**".
+O servidor sorteia o valor ao criar a tarefa. Num segundo sorteio, 5% das tarefas ficam com **valor oculto** e 10% ganham
+**multiplicador** x1,5, x2 ou x3, com pesos 60, 32 e 8. O multiplicador acumula com o Bonus Rush, até 300 pontos por tarefa.
+Na tarefa oculta o prejuízo é só o piso da faixa, e o valor aparece com efeito na tela quando ela fecha.
 
-## 4. Pontos fixos, variáveis e modificadores
+## 5. Tarefas Bônus e temporadas
 
-- **Fixo** (15 tarefas): ato curto e previsível. Arrumar a cama vale 5, tomar remédio vale 5, marcar consulta vale 7.
-- **Variável** (129 tarefas): esforço incerto. Retirar o lixo vale de 5 a 60, faxina de 70 a 100, louça de 12 a 25.
-- As faixas foram calibradas pela fórmula atual (`Regras.pontos`). Faxina fica perto de 100 e guardar o controle perto de 5.
-- **Modificadores:** são 38, com 26 que sobem e 12 que descem. Quase todos somam pontos e poucos multiplicam ("Grande" ×1,3, "Em dobro" ×1,5).
-  Cada um lista as palavras que o ativam e as categorias em que vale.
+Ver as seções 6 e 7 do desenho. Em resumo:
 
-Para mudar um valor, edite `tarefas.json` e rode `gerar`, `tabela` e `medir`.
-
-## 5. O que muda no app e no servidor
-
-Hoje o servidor calcula os pontos a partir de esforço, duração e desagrado (`private.points`). O app não manda
-os pontos, e isso precisa continuar assim, senão qualquer um inventa o valor. Proposta:
-
-1. **Migração 15.** Uma tabela `task_catalog` e outra de modificadores, preenchidas a partir de `tarefas.json`
-   por um script gerador, como `lexico.py`. As colunas novas em `tasks` e `task_schedules` são `catalog_id`, `modifiers text[]`,
-   `points_min` e `points_max`. `create_task` passa a aceitar `p_catalog_id` e `p_modifiers`. O servidor confere
-   se cada modificador vale para a tarefa, refaz a faixa e sorteia com `random()`. A restrição atual de 5 a 100 já serve.
-2. **Tarefa repetida** sorteia de novo a cada ocorrência, no `tick`. Assim "Retirar o lixo" vale diferente toda vez.
-3. **Texto sem tarefa reconhecida:** o app pede a categoria e os três controles atuais (esforço, duração,
-   desagrado). A fórmula antiga continua valendo para esses casos, sem IA.
-4. **App.** É preciso portar `detectar()` para `ia/Detector.kt` e trocar `AvaliadorEmOrdem` por ele. `lexico.json` vai em `assets`
-   (267 KB, cerca de 40 KB comprimido no APK). Em `CartaoNota`, os chips de modificador aparecem com a faixa ao vivo.
-   Os testes de unidade usam as mesmas frases de `medir`.
-5. **Remoção da IA.** Saem `Gemma.kt`, `Nano.kt`, `ModeloLocal.kt`, o download do modelo e as dependências
-   do LiteRT e do ML Kit. O APK fica menor e a criação de tarefa fica instantânea.
+- **Tarefas Bônus:** depois de 3 semanas, o servidor sugere de manhã tarefas que o grupo já repetiu, de 1 a 3 por semana. Elas valem
+  até o fim do dia e não dão prejuízo.
+- **Temporadas:** cada mês é uma temporada, com placar por grupo, coroa para quem mais ganhou e chifres para quem ficou no negativo.
 
 ## 6. Sugestões de melhoria
 
@@ -153,11 +129,3 @@ Vindas dos concorrentes, em ordem de quanto ajudam o Karma:
 11. **Recompensas do grupo**, como "folga da louça" (OurHome, LarFeito). É um não objetivo da v1, mas é o pedido mais comum.
 12. **Aprender com o grupo.** Quando alguém corrige a tarefa detectada, guardar a frase como sinônimo daquele grupo.
     É o "dicionário cresce com o uso" que o Scribblenauts fez à mão.
-
-## 7. Decisões em aberto
-
-- Sortear ao **criar** (o valor aparece na lista) ou ao **concluir** (surpresa)? A recomendação é ao criar, porque o valor que cai até o prazo precisa de um ponto de partida.
-- Mostrar os modificadores só como chips (o usuário escolhe) ou também aplicar os que vieram do texto?
-  A recomendação é aplicar os do texto já marcados e deixar desmarcar.
-- Apagar e recriar a tarefa permite sortear de novo. Dá para limitar com uma janela, por exemplo a mesma tarefa
-  do catálogo na mesma lista em 10 minutos reaproveita o sorteio.

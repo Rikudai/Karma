@@ -16,7 +16,7 @@ test('aplica migrações e trava valores inválidos', async () => {
   const ins = (title, points = 20) => t.one(`insert into tasks
     (list_id,group_id,created_by,title,type,effort,duration,unpleasant,points,engine,starts_at)
     values($1,$2,$3,$4,'limpeza',2,3,3,$5,'regras',now()) returning title`, [l, g, u, title, points]);
-  await fails(ins('x', 4), 'check');
+  await fails(ins('x', 0), 'check'); // o sorteio livre vai de 1 a 100 (migração 16)
   await fails(ins('x', 101), 'check');
   await fails(ins('   '), 'check');
   await fails(ins('x'.repeat(121)), 'check');

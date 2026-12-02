@@ -25,6 +25,7 @@ class AberturaTest {
     tela.onNodeWithText("Usar conta de teste").assertExists()
     val app = tela.activity.application as KarmaApp
     assertTrue(app.grafo.repo.eu == null)
-    assertTrue(!app.grafo.modelo.pronto)
+    // O dicionário carrega do asset do APK e reconhece a tarefa do exemplo.
+    assertTrue(app.grafo.detector.detectar("retirar o lixo").faixa.let { it.minimo == 5 && it.maximo == 60 })
   }
 }
