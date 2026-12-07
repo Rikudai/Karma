@@ -186,6 +186,13 @@ data class Titulo(
 @Serializable
 data class TituloGanho(@SerialName("user_id") val pessoa: String, val slug: String)
 
+/** Quanto falta para um título: [meta] pedaços no anel, [atual] pintados. Título ganho vem cheio. */
+@Serializable
+data class ProgressoTitulo(val slug: String, @SerialName("current") val atual: Int, @SerialName("goal") val meta: Int) {
+  val fracao get() = if (meta <= 0) 0f else (atual.coerceIn(0, meta).toFloat() / meta)
+  val completo get() = meta > 0 && atual >= meta
+}
+
 @Serializable
 data class Evento(
   val id: Long,
@@ -305,6 +312,8 @@ data class Painel(
   val agendas: List<Agenda> = emptyList(),
   val titulos: List<Titulo> = emptyList(),
   val ganhos: List<TituloGanho> = emptyList(),
+  /** Meu progresso em cada título. Vazio quando o servidor ainda não tem a migração 19. */
+  val progresso: List<ProgressoTitulo> = emptyList(),
   val convites: List<Convite> = emptyList(),
   val enviados: List<ConviteEnviado> = emptyList(),
   val fotos: List<VersaoFoto> = emptyList(),
@@ -322,6 +331,7 @@ data class Painel(
   fun sugestoes(grupo: String) = grupos.firstOrNull { it.id == grupo }?.suggestions ?: true
   fun perfil(id: String?) = perfis.firstOrNull { it.id == id }
   fun saldo(id: String) = saldos.firstOrNull { it.pessoa == id } ?: Saldo(id)
+  fun progresso(slug: String) = progresso.firstOrNull { it.slug == slug }
   fun nomeTitulo(p: Perfil?) = p?.titulo?.let { s -> titulos.firstOrNull { it.slug == s }?.nome(p.tituloAlt) }
   fun membrosDe(grupo: String) = membros.filter { it.grupo == grupo }.mapNotNull { perfil(it.pessoa) }
     .sortedWith(compareBy({ it.id != eu }, { it.name }))

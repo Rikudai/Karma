@@ -41,6 +41,10 @@ data class Novidade(@DrawableRes val icone: Int, val cor: Tipo, val titulo: Stri
 
 /** Por versionCode. Cada versão nova acrescenta uma entrada, e o painel junta tudo que a pessoa ainda não viu. */
 val NOVIDADES: Map<Int, List<Novidade>> = mapOf(
+  8 to listOf(
+    Novidade(R.drawable.ui_titulo, Tipo.COMPRAS, "Progresso dos títulos", "Cada medalha ganhou um anel em pedaços, um por tarefa ou dia que falta. Ele vai se pintando conforme você avança."),
+    Novidade(R.drawable.ui_raio, Tipo.FAMILIA, "Quase lá", "No seu perfil, os três títulos mais perto de sair, com quanto falta para cada um."),
+  ),
   7 to listOf(
     Novidade(R.drawable.ui_grupo, Tipo.FAMILIA, "Prejuízo dividido", "Tarefa do grupo perdida ou zerada divide o karma negativo por igual, como os pontos de quem conclui."),
     Novidade(R.drawable.ui_raio, Tipo.COMPRAS, "Valor surpresa", "O Karma calcula sozinho quanto a tarefa vale e conta assim que você cria."),

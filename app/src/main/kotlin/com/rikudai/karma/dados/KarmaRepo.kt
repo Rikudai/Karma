@@ -79,6 +79,8 @@ class KarmaRepo(private val sb: SupabaseClient) {
     val agendas = async { tabela("task_schedules").select(Columns.raw(Agenda.COLUNAS)) { order("created_at", Order.ASCENDING) }.decodeList<Agenda>() }
     val titulos = async { tabela("titles").select(Columns.raw("slug,name,name_alt,rule,type,threshold,sort,tier,hint")) { order("sort", Order.ASCENDING) }.decodeList<Titulo>() }
     val ganhos = async { tabela("user_titles").select(Columns.raw("user_id,slug")).decodeList<TituloGanho>() }
+    // Servidor sem a migração 19 só deixa as medalhas sem anel.
+    val progresso = async { opcional { sb.postgrest.rpc("my_title_progress").decodeList<ProgressoTitulo>() } }
     val convites = async { sb.postgrest.rpc("my_invites").decodeList<Convite>() }
     val enviados = async { tabela("group_invites").select(Columns.raw("id,group_id,email,status")) { filter { eq("status", "pendente") } }.decodeList<ConviteEnviado>() }
     val fotos = async { tabela("member_photos").select(Columns.raw("user_id,updated_at")).decodeList<VersaoFoto>() }
@@ -91,7 +93,7 @@ class KarmaRepo(private val sb: SupabaseClient) {
     }
     val temporadas = grupos.await().map { g -> g.id to async { temporada(g.id) } }
     Painel(eu, grupos.await(), membros.await(), perfis.await(), saldos.await(), listas.await(), tarefas.await(),
-      agendas.await(), titulos.await(), ganhos.await(), convites.await(), enviados.await(), fotos.await(), rushes.await(),
+      agendas.await(), titulos.await(), ganhos.await(), progresso.await(), convites.await(), enviados.await(), fotos.await(), rushes.await(),
       temporadas.associate { (g, t) -> g to t.await() }, reveladas.await())
   }
 
@@ -182,6 +184,14 @@ class KarmaRepo(private val sb: SupabaseClient) {
   }
 
   private fun tabela(nome: String): PostgrestQueryBuilder = sb.from(nome)
+  private suspend fun <T> opcional(f: suspend () -> List<T>): List<T> = try {
+    f()
+  } catch (e: CancellationException) {
+    throw e
+  } catch (_: Exception) {
+    emptyList()
+  }
+
   private suspend fun rpc(nome: String, corpo: JsonObjectBuilder.() -> Unit) = sb.postgrest.rpc(nome, json(corpo))
   private fun json(corpo: JsonObjectBuilder.() -> Unit): JsonObject = buildJsonObject(corpo)
 

@@ -1,9 +1,17 @@
 package com.rikudai.karma.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -25,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rikudai.karma.R
+import com.rikudai.karma.dados.ProgressoTitulo
 import com.rikudai.karma.dados.Titulo
 import com.rikudai.karma.dominio.Categoria
 import kotlin.math.PI
@@ -238,5 +247,56 @@ fun DrawScope.moldura(n: Nivel, cor: Color, tinta: Color, cor2: Color, glifo: Dr
       if (detalhe) drawCircle(tinta.copy(alpha = 0.55f), lado * 0.335f, centro, style = Stroke(lado * 0.022f))
       noMeio(if (detalhe) 0.48f else 0.56f, glifo)
     }
+  }
+}
+
+/** Mais pedaços que isso não cabem no anel: a meta é dividida em grupos iguais. */
+const val PEDACOS_MAX = 60
+
+/** Quantos pedaços tem o anel: um por unidade da meta até [PEDACOS_MAX]; acima disso, a maior divisão exata entre 30 e 60, ou 50. */
+fun pedacos(meta: Int): Int = when {
+  meta <= 1 -> 1
+  meta <= PEDACOS_MAX -> meta
+  else -> (PEDACOS_MAX downTo PEDACOS_MAX / 2).firstOrNull { meta % it == 0 } ?: 50
+}
+
+/** Pedaços pintados: só pedaço inteiro conta, e o anel só fecha quando a meta fecha. */
+fun pintados(p: ProgressoTitulo): Int {
+  val n = pedacos(p.meta)
+  return if (p.completo) n else (p.atual.coerceIn(0, p.meta).toLong() * n / p.meta.coerceAtLeast(1)).toInt().coerceAtMost(n - 1)
+}
+
+/**
+ * Medalha dentro de um anel de progresso em pedaços, começando no topo e andando no sentido do relógio.
+ * Sem [progresso] (servidor antigo), só a medalha, do mesmo tamanho que teria dentro do anel.
+ */
+@Composable
+fun MedalhaComProgresso(t: Titulo, ganha: Boolean, progresso: ProgressoTitulo?, tamanho: Dp = 60.dp) {
+  val k = LocalKarma.current
+  val vazio = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+  val cheio = k.de(t)
+  val n = progresso?.let { pedacos(it.meta) } ?: 0
+  val alvo = progresso?.let { pintados(it) } ?: 0
+  // Pinta pedaço por pedaço ao aparecer, como uma barra de carregamento.
+  val andou = remember(t.slug) { Animatable(0f) }
+  LaunchedEffect(alvo) { andou.animateTo(alvo.toFloat(), tween(durationMillis = (350 + alvo * 25).coerceAtMost(1100))) }
+  Box(Modifier.size(tamanho), contentAlignment = Alignment.Center) {
+    if (progresso != null) Canvas(Modifier.fillMaxSize()) {
+      val traco = size.minDimension * 0.075f
+      val raio = (size.minDimension - traco) / 2
+      val canto = Offset(size.width / 2 - raio, size.height / 2 - raio)
+      val arco = Size(raio * 2, raio * 2)
+      val passo = 360f / n
+      val folga = if (n == 1) 0f else minOf(passo * 0.35f, (1.6.dp.toPx() / raio * 180f / PI.toFloat()))
+      val feito = andou.value
+      for (i in 0 until n) {
+        val inicio = -90f + i * passo + folga / 2
+        val largura = passo - folga
+        drawArc(vazio, inicio, largura, false, canto, arco, style = Stroke(traco))
+        val parte = (feito - i).coerceIn(0f, 1f)
+        if (parte > 0f) drawArc(cheio, inicio, largura * parte, false, canto, arco, style = Stroke(traco))
+      }
+    }
+    Medalha(t, ganha, tamanho * 0.72f)
   }
 }

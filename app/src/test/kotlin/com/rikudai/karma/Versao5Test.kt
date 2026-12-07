@@ -456,6 +456,6 @@ class Versao5Test {
     assertEquals(listOf("Pontos sorteados", "Multiplicadores e valor oculto", "Tarefas Bônus", "Temporadas", "Sem IA no aparelho"),
       novidadesDesde(5, 6).map { it.titulo })
     assertEquals(listOf("Prejuízo dividido", "Valor surpresa"), novidadesDesde(6, 7).map { it.titulo })
-    assertEquals(7, BuildConfig.VERSION_CODE); assertEquals("0.6.1", BuildConfig.VERSION_NAME.substringBefore('-'))
+    assertEquals(8, BuildConfig.VERSION_CODE); assertEquals("0.7.0", BuildConfig.VERSION_NAME.substringBefore('-'))
   }
 }

@@ -36,6 +36,7 @@ import com.rikudai.karma.dados.Realizada
 import com.rikudai.karma.dados.Repeticao
 import com.rikudai.karma.dados.Saldo
 import com.rikudai.karma.dados.Tarefa
+import com.rikudai.karma.dados.ProgressoTitulo
 import com.rikudai.karma.dados.Titulo
 import com.rikudai.karma.dados.TituloGanho
 import com.rikudai.karma.dados.VersaoFoto
@@ -99,6 +100,9 @@ object Amostra {
       Titulo("divindade", "Divindade do lar", null, "pontos_total", null, 50000, 50, "lendario", "50000 pontos ganhos no total")),
     ganhos = listOf(TituloGanho("a", "mestre_limpeza"), TituloGanho("a", "varal"), TituloGanho("a", "coruja"), TituloGanho("a", "fenix"),
       TituloGanho("b", "socio_sofa")),
+    progresso = listOf(ProgressoTitulo("mestre_limpeza", 11, 11), ProgressoTitulo("chef_casa", 8, 11), ProgressoTitulo("varal", 11, 11),
+      ProgressoTitulo("maratonista", 2, 5), ProgressoTitulo("refem_louca", 21, 30), ProgressoTitulo("socio_sofa", 1, 5),
+      ProgressoTitulo("coruja", 3, 3), ProgressoTitulo("fenix", 1, 1), ProgressoTitulo("divindade", 6380, 50000)),
     fotos = listOf(VersaoFoto("b", daqui(0))),
     temporadas = mapOf("g" to Temporada("2026-12-01", "2026-12-01T03:00:00Z", "2027-01-01T03:00:00Z",
       listOf(LinhaPlacar("a", 320.0, 40.0), LinhaPlacar("b", 30.0, 90.0)))))

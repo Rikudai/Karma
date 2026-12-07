@@ -50,6 +50,7 @@ import com.rikudai.karma.R
 import com.rikudai.karma.dados.Evento
 import com.rikudai.karma.dados.Painel
 import com.rikudai.karma.dados.Perfil
+import com.rikudai.karma.dados.ProgressoTitulo
 import com.rikudai.karma.dados.Realizada
 import com.rikudai.karma.dados.Titulo
 import com.rikudai.karma.dados.instante
@@ -196,14 +197,21 @@ fun MeuPerfil(p: Painel, extrato: List<Evento>?, ocupado: Boolean, abrirRealizad
         if (g.dono == p.eu) IconButton({ grupo = g.id }, enabled = !ocupado) { Icon(painterResource(R.drawable.ui_editar), "Mudar o nome de ${g.name}") }
       }
     }
+    // Os que faltam menos, para dar vontade de terminar. Só aparece com o progresso do servidor.
+    val quase = if (todos) emptyList() else quaseLa(p, meus)
+    if (quase.isNotEmpty()) {
+      item(key = "quase") { Secao("Quase lá") }
+      items(quase, key = { "q" + it.slug }) { t -> LinhaTitulo(t, false, false, ocupado, p.progresso(t.slug), usarTitulo) }
+    }
     item { Secao("Títulos: ${meus.size} de ${p.titulos.size}") }
     if (meus.isEmpty() && !todos) item { Text("Conclua a primeira tarefa para ganhar o primeiro.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
     Nivel.entries.reversed().forEach { n ->
-      val doNivel = p.titulos.filter { it.nivel == n.slug && (todos || it.slug in meus) }.sortedBy { it.slug !in meus }
+      val doNivel = p.titulos.filter { it.nivel == n.slug && (todos || it.slug in meus) }
+        .sortedWith(compareBy<Titulo> { it.slug !in meus }.thenByDescending { p.progresso(it.slug)?.fracao ?: 0f })
       if (doNivel.isNotEmpty() && todos) item(key = "n" + n.slug) {
         Text("${n.plural}: ${doNivel.count { it.slug in meus }} de ${doNivel.size}", style = MaterialTheme.typography.titleSmall)
       }
-      items(doNivel, key = { it.slug }) { t -> LinhaTitulo(t, t.slug in meus, perfil?.titulo == t.slug, ocupado, usarTitulo) }
+      items(doNivel, key = { it.slug }) { t -> LinhaTitulo(t, t.slug in meus, perfil?.titulo == t.slug, ocupado, p.progresso(t.slug), usarTitulo) }
     }
     item(key = "todos") {
       TextButton({ todos = !todos }) { Text(if (todos) "Mostrar só os meus" else "Ver as ${p.titulos.size} medalhas") }
@@ -234,13 +242,17 @@ fun MeuPerfil(p: Painel, extrato: List<Evento>?, ocupado: Boolean, abrirRealizad
 }
 
 @Composable
-private fun LinhaTitulo(t: Titulo, meu: Boolean, emUso: Boolean, ocupado: Boolean, usar: (String?, Boolean) -> Unit) {
-  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    Medalha(t, meu, 48.dp)
+private fun LinhaTitulo(t: Titulo, meu: Boolean, emUso: Boolean, ocupado: Boolean, progresso: ProgressoTitulo?,
+  usar: (String?, Boolean) -> Unit) {
+  val falta = if (meu) null else textoProgresso(t, progresso)
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    MedalhaComProgresso(t, meu, progresso)
     Column(Modifier.weight(1f)) {
       Text(t.name + (t.alternativo?.let { " / $it" } ?: ""), style = MaterialTheme.typography.bodyLarge,
         color = if (meu) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
       Text(t.condicao, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (falta != null) Text(falta, style = MaterialTheme.typography.labelLarge, color = LocalKarma.current.de(t))
     }
     when {
       !meu -> Unit
@@ -251,5 +263,28 @@ private fun LinhaTitulo(t: Titulo, meu: Boolean, emUso: Boolean, ocupado: Boolea
         TextButton({ usar(t.slug, true) }, enabled = !ocupado) { Text(t.alternativo.substringBefore(' ')) }
       }
     }
+  }
+}
+
+/** Até três títulos que ainda não tenho, com algum progresso, dos mais perto de fechar. */
+fun quaseLa(p: Painel, meus: Set<String>): List<Titulo> = p.titulos
+  .filter { it.slug !in meus }
+  .mapNotNull { t -> p.progresso(t.slug)?.takeIf { it.atual > 0 && !it.completo && it.meta > 1 }?.let { t to it.fracao } }
+  .sortedByDescending { it.second }
+  .take(3)
+  .map { it.first }
+
+private val milhar = java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("pt-BR"))
+
+/** "Agora: 4 de 11". Nada para condição de sim ou não, que o anel já mostra inteiro ou vazio. */
+fun textoProgresso(t: Titulo, p: ProgressoTitulo?): String? {
+  if (p == null || p.meta <= 1 || p.completo) return null
+  val conta = "${milhar.format(p.atual)} de ${milhar.format(p.meta)}"
+  return when (t.rule) {
+    "dia" -> "Hoje: $conta"
+    "sequencia" -> "Sequência atual: $conta"
+    "perfeito" -> "Karma positivo: $conta"
+    "pontos_total" -> "$conta pontos"
+    else -> "Agora: $conta"
   }
 }
