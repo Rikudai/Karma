@@ -97,6 +97,13 @@ class ProgressoTest {
     assertEquals(emptyList<Titulo>(), quaseLa(painel.copy(progresso = emptyList()), meus))
   }
 
+  @Test fun quaseLaNaoIncentivaPerder() {
+    val meus = painel.ganhos.filter { it.pessoa == "a" }.map { it.slug }.toSet()
+    // Sócio do sofá a um passo de sair (4 de 5) ainda não entra: é título de levar prejuízo.
+    val perto = painel.copy(progresso = painel.progresso.map { if (it.slug == "socio_sofa") it.copy(atual = 4) else it })
+    assertEquals(listOf("chef_casa", "refem_louca", "maratonista"), quaseLa(perto, meus).map { it.slug })
+  }
+
   @Test fun perfilComAneis() {
     mostrar("progresso-perfil") { MeuPerfil(painel, emptyList(), false) { _, _ -> } }
     tela.onNode(hasScrollAction()).performScrollToNode(hasText("Quase lá"))

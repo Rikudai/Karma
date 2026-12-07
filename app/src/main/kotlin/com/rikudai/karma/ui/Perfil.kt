@@ -266,9 +266,12 @@ private fun LinhaTitulo(t: Titulo, meu: Boolean, emUso: Boolean, ocupado: Boolea
   }
 }
 
-/** Até três títulos que ainda não tenho, com algum progresso, dos mais perto de fechar. */
+/** Regras que só se cumprem perdendo: não vale incentivar. */
+private val REGRAS_DE_PERDA = setOf("perdas", "fundo")
+
+/** Até três títulos que ainda não tenho, com algum progresso, dos mais perto de fechar. Os de perder ficam de fora. */
 fun quaseLa(p: Painel, meus: Set<String>): List<Titulo> = p.titulos
-  .filter { it.slug !in meus }
+  .filter { it.slug !in meus && it.rule !in REGRAS_DE_PERDA }
   .mapNotNull { t -> p.progresso(t.slug)?.takeIf { it.atual > 0 && !it.completo && it.meta > 1 }?.let { t to it.fracao } }
   .sortedByDescending { it.second }
   .take(3)
