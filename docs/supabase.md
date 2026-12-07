@@ -131,6 +131,25 @@ palavras: as palavras saíram do `nota()` do app, com a categoria de cada agenda
 `private.word_range` no servidor, como se cada um tivesse sido salvo de novo na 0.6. As tarefas que já tinham nascido
 mantiveram o valor.
 
+## Migração 19: a aplicar (para o app 0.7.0)
+
+`public.my_title_progress()` devolve, para quem está logado, o progresso de cada título (`slug`, `current`, `goal`), com as
+mesmas contas de `private.unlock_titles`, sem desbloquear nada. Condição de sim ou não vale 1 pedaço; sequência é a que
+está viva (termina hoje ou ontem); título já ganho vem cheio. Só cria funções: nada muda em tabelas, e o app 0.6.1 segue
+igual. O app 0.7.0 sem a 19 só mostra as medalhas sem anel. Impressão digital esperada depois de aplicar:
+
+| kind | n | md5 |
+|---|---|---|
+| acessos | 15 | `cffef534b51a80f66ccb599d1a7551ea` |
+| colunas | 176 | `3f54ab0ddd0e5ee9ce9b63c11fd1fd7f` |
+| execucao | 64 | `b4fa9fee664431f039990a043db8a3cf` |
+| funcoes | 125 | `747b711dffffa55ad5ab397ab409b7f5` |
+| gatilhos | 3 | `944fdcccfb51a2c26ae5912abe4361bb` |
+| indices | 56 | `e00fc8f9471817d2f1ff07a2382e470a` |
+| politicas | 16 | `72eb62d21b09a1fbb303aa557969f6c4` |
+| restricoes | 111 | `2c50b49db082d2b22e1da110bd9e1b95` |
+| titulos | 47 | `398587ef3b96e822a7dd45693215d59e` |
+
 ## Login com Google
 
 - **Google Cloud:** projeto `karma-516223`, gratuito e sem faturamento. Cliente Web "Karma servidor (Supabase)" e cliente
