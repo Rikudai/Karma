@@ -4,9 +4,9 @@
 - Migrações em `supabase/migrations`, aplicadas em ordem. Nenhum segredo fica neste repositório.
 - Testes locais, sem Docker: `cd supabase/tests && npm ci && npm test` (Postgres 17 real e descartável).
 
-## Estado: publicado até a migração 18 (2026-12-02)
+## Estado: publicado até a migração 19 (2026-12-07)
 
-As 18 migrações estão aplicadas e o esquema é idêntico ao testado. Conta nova só nasce por login Google (ver o fim
+As 19 migrações estão aplicadas e o esquema é idêntico ao testado. Conta nova só nasce por login Google (ver o fim
 deste arquivo). As duas contas de teste foram criadas pelo administrador e as senhas ficam só em
 `.local/contas-de-teste.txt`, fora do Git. A tabela a seguir é o histórico das migrações 1 a 9.
 
@@ -131,12 +131,14 @@ palavras: as palavras saíram do `nota()` do app, com a categoria de cada agenda
 `private.word_range` no servidor, como se cada um tivesse sido salvo de novo na 0.6. As tarefas que já tinham nascido
 mantiveram o valor.
 
-## Migração 19: a aplicar (para o app 0.7.0)
+## Migração 19: aplicada em 2026-12-07 (para o app 0.7.0)
 
 `public.my_title_progress()` devolve, para quem está logado, o progresso de cada título (`slug`, `current`, `goal`), com as
 mesmas contas de `private.unlock_titles`, sem desbloquear nada. Condição de sim ou não vale 1 pedaço; sequência é a que
 está viva (termina hoje ou ontem); título já ganho vem cheio. Só cria funções: nada muda em tabelas, e o app 0.6.1 segue
-igual. O app 0.7.0 sem a 19 só mostra as medalhas sem anel. Impressão digital esperada depois de aplicar:
+igual. O app 0.7.0 sem a 19 só mostra as medalhas sem anel. Aplicada pelo CLI (`supabase db query --remote -f`) numa
+transação. Esquema igual ao testado em 8 de 9 impressões digitais; `acessos` não aparece em modo somente leitura, e a 19
+não muda acessos.
 
 | kind | n | md5 |
 |---|---|---|
