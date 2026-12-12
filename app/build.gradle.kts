@@ -15,8 +15,8 @@ android {
     applicationId = "com.rikudai.karma"
     minSdk = 26
     targetSdk = 36
-    versionCode = 8
-    versionName = "0.7.0"
+    versionCode = 9
+    versionName = "0.8.0"
     buildConfigField("String", "SUPABASE_URL", "\"${supabase["url"]}\"")
     buildConfigField("String", "GOOGLE_CLIENT_ID", "\"${supabase["google"]}\"")
     buildConfigField("boolean", "ATUALIZA", "false")

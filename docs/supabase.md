@@ -4,9 +4,9 @@
 - Migrações em `supabase/migrations`, aplicadas em ordem. Nenhum segredo fica neste repositório.
 - Testes locais, sem Docker: `cd supabase/tests && npm ci && npm test` (Postgres 17 real e descartável).
 
-## Estado: publicado até a migração 19 (2026-12-07)
+## Estado: publicado até a migração 20 (2026-12-12)
 
-As 19 migrações estão aplicadas e o esquema é idêntico ao testado. Conta nova só nasce por login Google (ver o fim
+As 20 migrações estão aplicadas e o esquema é idêntico ao testado. Conta nova só nasce por login Google (ver o fim
 deste arquivo). As duas contas de teste foram criadas pelo administrador e as senhas ficam só em
 `.local/contas-de-teste.txt`, fora do Git. A tabela a seguir é o histórico das migrações 1 a 9.
 
@@ -152,15 +152,36 @@ não muda acessos.
 | restricoes | 111 | `2c50b49db082d2b22e1da110bd9e1b95` |
 | titulos | 47 | `398587ef3b96e822a7dd45693215d59e` |
 
-## Migração 20: pendente, ainda não aplicada
+## Migração 20: aplicada em 2026-12-12 (para o app 0.8.0)
 
 Histórico do grupo. `public.group_history(p_limit default 200, máx. 500)` devolve as últimas tarefas concluídas e perdidas
 dos grupos de quem está logado, com `people`: quem ganhou (concluída) ou perdeu (perdida) pontos, quanto, e os títulos
 que a tarefa desbloqueou para cada um. Bônus perdida vem com `people` vazio. `user_titles` ganha `task_id`, preenchido
 por gatilho (`private.title_task`) a partir do evento de karma da pessoa no mesmo instante. Os títulos já ganhos são
 ligados pelo instante quando uma única tarefa da pessoa fechou nele; os de tarefas vencidas juntas ficam sem tarefa.
-Só acrescenta: o app 0.7.0 segue igual, e o app novo sem a 20 mostra "Dos grupos" como antes. Depois de aplicar,
-registrar aqui a data e as impressões digitais.
+Só acrescenta: o app 0.7.0 segue igual, e o app 0.8.0 sem a 20 mostra "Dos grupos" como antes.
+
+Aplicada numa transação com o conteúdo exato do arquivo, sem registro em `supabase_migrations`, como a 12 a 19. Desta
+vez foi pelo MCP do Supabase (`execute_sql` com `begin`/`commit`), porque o token do CLI fica no Gerenciador de
+Credenciais do Windows, que a sessão SSH não enxerga. Antes, o remoto batia em 9 de 9 com a tabela da 19. Depois, o
+esquema bateu com o testado em 9 de 9 impressões digitais. Pelo MCP, `acessos` aparece normalmente, e a 20 não muda
+acessos. Os 12 títulos já ganhos ficaram ligados a uma tarefa. Esperado: `fingerprint.sql` no banco do harness com as 20
+migrações, onde os 291 testes passam.
+
+Os testes do banco não rodam em sessão com privilégio de administrador (o Postgres recusa). Pela SSH, rode por uma tarefa
+agendada na sessão do console com `/IT /RL LIMITED`.
+
+| kind | n | md5 |
+|---|---|---|
+| acessos | 15 | `cffef534b51a80f66ccb599d1a7551ea` |
+| colunas | 177 | `cb8111ffc0108c56737093f3017d7062` |
+| execucao | 66 | `99c223d15ea188685fa2277ca935d324` |
+| funcoes | 129 | `d8e96b9d402ad33f28036693245c9468` |
+| gatilhos | 3 | `944fdcccfb51a2c26ae5912abe4361bb` |
+| indices | 58 | `593442443757b7117858e79229c06c76` |
+| politicas | 16 | `72eb62d21b09a1fbb303aa557969f6c4` |
+| restricoes | 112 | `bb0c4d93616f918901c20c8d000f7d7e` |
+| titulos | 47 | `398587ef3b96e822a7dd45693215d59e` |
 
 ## Login com Google
 
