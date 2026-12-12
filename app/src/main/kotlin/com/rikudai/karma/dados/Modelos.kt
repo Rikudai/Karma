@@ -8,6 +8,7 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonObject
 
 fun instante(s: String): Instant = OffsetDateTime.parse(s).toInstant()
@@ -225,7 +226,28 @@ data class Evento(
   @SerialName("delta_positive") val positivo: Double,
   @SerialName("delta_negative") val negativo: Double,
   val at: String,
-)
+  @SerialName("task_id") val idTarefa: String? = null,
+  /** A tarefa que gerou os pontos, como o servidor devolve no select embutido. */
+  @SerialName("tasks") val daTarefa: TituloDeTarefa? = null,
+  /** Nome da tarefa quando o select embutido não alcança (grupo que deixei): o que ficou na minha realizada. */
+  @Transient val nomeGuardado: String? = null,
+  /** Títulos que esta tarefa me desbloqueou. */
+  @Transient val titulos: List<String> = emptyList(),
+) {
+  /** Nulo no "dia" e quando a tarefa sumiu ou ficou sem nome: a linha volta a ser só o tipo. */
+  val tarefa: String? get() = (daTarefa?.title ?: nomeGuardado)?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+@Serializable
+data class TituloDeTarefa(val title: String? = null)
+
+/** Título ganho com a tarefa que o desbloqueou (migração 20). */
+@Serializable
+data class TituloPorTarefa(val slug: String, @SerialName("task_id") val tarefa: String? = null)
+
+/** O nome que a tarefa tinha quando concluí. */
+@Serializable
+data class NomeRealizada(@SerialName("task_id") val tarefa: String? = null, val title: String? = null)
 
 @Serializable
 data class Convite(

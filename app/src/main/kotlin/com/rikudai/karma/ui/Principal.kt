@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
@@ -41,7 +43,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +61,7 @@ import com.rikudai.karma.R
 import com.rikudai.karma.dados.Convite
 import com.rikudai.karma.dados.Grupo
 import com.rikudai.karma.dados.Painel
+import kotlinx.coroutines.launch
 
 val margens = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp)
 
@@ -68,7 +72,11 @@ private val ABAS = listOf("Tarefas" to R.drawable.ui_lista, "Agenda" to R.drawab
 @Composable
 fun Principal(e: Estado, p: Painel, vm: Acoes, novaTarefa: (String) -> Unit, editarAgenda: (String, String) -> Unit,
   abrirRealizadas: () -> Unit, abrirAjustes: () -> Unit) {
-  var aba by rememberSaveable { mutableIntStateOf(0) }
+  // As abas são páginas: troca tocando na barra ou arrastando para o lado. O pager guarda a aba ao girar a tela.
+  val paginas = rememberPagerState { ABAS.size }
+  val aba = paginas.currentPage
+  val rolar = rememberCoroutineScope()
+  val irPara: (Int) -> Unit = { i -> rolar.launch { paginas.animateScrollToPage(i) } }
   var escolhido by rememberSaveable { mutableStateOf<String?>(null) }
   var criando by rememberSaveable { mutableStateOf(false) }
   // O grupo aberto pode sumir (exclusão ou remoção): volta ao padrão.
@@ -77,7 +85,7 @@ fun Principal(e: Estado, p: Painel, vm: Acoes, novaTarefa: (String) -> Unit, edi
   LaunchedEffect(e.abrirTarefa, p.tarefas) {
     val t = p.tarefas.firstOrNull { it.id == e.abrirTarefa } ?: return@LaunchedEffect
     escolhido = t.grupo
-    aba = 0
+    paginas.scrollToPage(0)
   }
   val agora = rememberAgora()
   val rush = p.rush(agora)
@@ -94,7 +102,7 @@ fun Principal(e: Estado, p: Painel, vm: Acoes, novaTarefa: (String) -> Unit, edi
     bottomBar = {
       NavigationBar {
         ABAS.forEachIndexed { i, (nome, icone) ->
-          NavigationBarItem(aba == i, { aba = i }, {
+          NavigationBarItem(aba == i, { irPara(i) }, {
             if (icone == 0) Retrato(p.perfil(p.eu), 24.dp) else Icon(painterResource(icone), null)
           }, label = { Text(nome, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(9.sp, 12.sp, 0.5.sp)) })
         }
@@ -107,28 +115,33 @@ fun Principal(e: Estado, p: Painel, vm: Acoes, novaTarefa: (String) -> Unit, edi
   ) { borda ->
     Column(Modifier.padding(borda).fillMaxSize()) {
       if (e.semInternet) FaixaSemInternet()
-      when {
-        aba == 3 -> {
-          LaunchedEffect(Unit) { vm.carregarExtrato() }
-          MeuPerfil(p, e.extrato, e.ocupado, abrirRealizadas, vm::trocarFoto, vm::tirarFoto,
-            { nome, fim -> p.perfil(p.eu)?.let { vm.salvarPerfil(nome, it.tz, it.silencioDe.take(5), it.silencioAte.take(5), fim) } },
-            vm::renomearGrupo, vm::usarTitulo)
+      // Listas e campos rolam na vertical; o pager só pega o arrasto horizontal.
+      HorizontalPager(paginas, Modifier.fillMaxSize().testTag("abas"), key = { it }) { pagina ->
+        Box(Modifier.fillMaxSize()) {
+          when {
+            pagina == 3 -> {
+              LaunchedEffect(Unit) { vm.carregarExtrato() }
+              MeuPerfil(p, e.extrato, e.ocupado, abrirRealizadas, vm::trocarFoto, vm::tirarFoto,
+                { nome, fim -> p.perfil(p.eu)?.let { vm.salvarPerfil(nome, it.tz, it.silencioDe.take(5), it.silencioAte.take(5), fim) } },
+                vm::renomearGrupo, vm::usarTitulo)
+            }
+            g == null -> SemGrupo(p, e.ocupado, { criando = true }, vm::aceitar, vm::recusar)
+            pagina == 0 -> Tarefas(p, g, e.ocupado, agora, vm, e.abrirTarefa, tempo)
+            pagina == 1 -> {
+              LaunchedEffect(g.id, p.agendas) { vm.carregarProximas(g.id) }
+              AgendaDoGrupo(p, g, e.proximas[g.id], e.ocupado, { a, v -> vm.pausar(a, v, g.id) }, { vm.pular(it, g.id) },
+                { vm.excluirAgenda(it, g.id) }, { editarAgenda(g.id, it) })
+            }
+            else -> Pessoas(p, g, e.ocupado, { m, fim -> vm.convidar(g.id, m, fim) }, { vm.remover(g.id, it) },
+              { vm.sairDoGrupo(g.id) }, { vm.excluirGrupo(g.id) },
+              { nome, fim -> vm.renomearGrupo(g.id, nome, fim) })
+          }
         }
-        g == null -> SemGrupo(p, e.ocupado, { criando = true }, vm::aceitar, vm::recusar)
-        aba == 0 -> Tarefas(p, g, e.ocupado, agora, vm, e.abrirTarefa, tempo)
-        aba == 1 -> {
-          LaunchedEffect(g.id, p.agendas) { vm.carregarProximas(g.id) }
-          AgendaDoGrupo(p, g, e.proximas[g.id], e.ocupado, { a, v -> vm.pausar(a, v, g.id) }, { vm.pular(it, g.id) },
-            { vm.excluirAgenda(it, g.id) }, { editarAgenda(g.id, it) })
-        }
-        else -> Pessoas(p, g, e.ocupado, { m, fim -> vm.convidar(g.id, m, fim) }, { vm.remover(g.id, it) },
-          { vm.sairDoGrupo(g.id) }, { vm.excluirGrupo(g.id) },
-          { nome, fim -> vm.renomearGrupo(g.id, nome, fim) })
       }
     }
   }
   if (criando) PedirTexto("Novo grupo", "Nome do grupo", "Criar", { criando = false }, ocupado = e.ocupado) { nome ->
-    vm.criarGrupo(nome) { criando = false; escolhido = it; aba = 0 }
+    vm.criarGrupo(nome) { criando = false; escolhido = it; irPara(0) }
   }
   if (e.novidades.isNotEmpty()) PainelDeNovidades(e.novidades, vm::fecharNovidades)
   e.revelar?.let { r -> if (e.novidades.isEmpty()) PainelDeRevelacao(r) { vm.revelacaoVista(r.tarefa) } }

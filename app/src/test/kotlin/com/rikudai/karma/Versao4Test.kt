@@ -25,6 +25,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -232,7 +233,7 @@ class Versao4Test {
   @Test fun verTodasAsMedalhas() {
     principal()
     tela.onNodeWithText("Perfil").performClick()
-    val lista = tela.onAllNodes(hasScrollAction()).onFirst()
+    val lista = tela.onAllNodes(hasScrollAction() and !hasTestTag("abas")).onFirst()
     lista.performScrollToNode(hasText("Ver as 9 medalhas"))
     tela.onNodeWithText("Divindade do lar").assertDoesNotExist()
     tela.onNodeWithText("Ver as 9 medalhas").performClick()

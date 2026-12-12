@@ -114,11 +114,37 @@ class KarmaRepo(private val sb: SupabaseClient) {
     null
   }
 
-  suspend fun extrato(): List<Evento> =
-    tabela("karma_events").select(Columns.raw("id,kind,delta_positive,delta_negative,at")) {
-      order("id", Order.DESCENDING)
-      limit(60)
-    }.decodeList()
+  /**
+   * Meus últimos movimentos de karma, cada um com a tarefa que o gerou e os títulos que ela me desbloqueou. O nome vem
+   * da tarefa; se ela não estiver mais visível (saí do grupo), do que ficou na minha realizada. Sem nome, sem tarefa.
+   */
+  suspend fun extrato(): List<Evento> = coroutineScope {
+    val eu = eu
+    val medalhas = async {
+      if (eu == null) emptyList()
+      else opcional { tabela("user_titles").select(Columns.raw("slug,task_id")) { filter { eq("user_id", eu) } }.decodeList<TituloPorTarefa>() }
+    }
+    val eventos = try {
+      tabela("karma_events").select(Columns.raw("id,kind,delta_positive,delta_negative,at,task_id,tasks(title)")) {
+        order("id", Order.DESCENDING)
+        limit(60)
+      }.decodeList<Evento>()
+    } catch (e: CancellationException) {
+      throw e
+    } catch (_: Exception) {
+      // O nome é um extra: sem ele, o extrato continua como era.
+      tabela("karma_events").select(Columns.raw("id,kind,delta_positive,delta_negative,at,task_id")) {
+        order("id", Order.DESCENDING)
+        limit(60)
+      }.decodeList<Evento>()
+    }
+    val semNome = eventos.filter { it.idTarefa != null && it.tarefa == null }.mapNotNull { it.idTarefa }.distinct()
+    val guardados = if (semNome.isEmpty() || eu == null) emptyMap() else opcional {
+      tabela("completions").select(Columns.raw("task_id,title")) { filter { eq("user_id", eu); isIn("task_id", semNome) } }
+        .decodeList<NomeRealizada>()
+    }.mapNotNull { r -> r.tarefa?.let { it to r.title } }.toMap()
+    comTarefas(eventos, guardados, medalhas.await())
+  }
 
   suspend fun proximas(grupo: String): List<Proxima> = sb.postgrest.rpc("upcoming", json {
     put("p_group", grupo)
@@ -266,4 +292,18 @@ fun mensagemDe(e: Throwable): String {
   val texto = generateSequence(e) { it.cause }.joinToString(" ") { it.message.orEmpty() + " " + it.toString() }
   return MENSAGENS.entries.firstOrNull { texto.contains(it.key) }?.value
     ?: if (semInternet(e)) "Sem internet. Tente de novo quando a conexão voltar." else "Algo deu errado. Tente de novo."
+}
+
+/**
+ * Junta ao extrato o nome guardado das tarefas que o select embutido não trouxe e os títulos que cada tarefa me
+ * desbloqueou. Se a mesma tarefa aparece mais de uma vez, a medalha fica no movimento mais recente.
+ */
+fun comTarefas(eventos: List<Evento>, guardados: Map<String, String?>, medalhas: List<TituloPorTarefa>): List<Evento> {
+  val porTarefa = medalhas.filter { it.tarefa != null }.groupBy({ it.tarefa!! }, { it.slug })
+  val usadas = mutableSetOf<String>()
+  return eventos.map { ev ->
+    val id = ev.idTarefa ?: return@map ev
+    ev.copy(nomeGuardado = if (ev.daTarefa?.title.isNullOrBlank()) guardados[id] else null,
+      titulos = if (usadas.add(id)) porTarefa[id].orEmpty() else emptyList())
+  }
 }

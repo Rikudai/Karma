@@ -108,6 +108,7 @@ class VivoTest {
     assertEquals(1, b.realizadas().size)
     assertEquals(1, a.extrato().size)
     assertEquals("extrato é só da pessoa", listOf("perda"), b.extrato().map { it.kind })
+    assertEquals("extrato mostra a tarefa", listOf("Dividida"), b.extrato().map { it.tarefa })
     val terca = Repeticao("semanal", listOf(2), null, LocalDate.now().toString(), null, "08:00", "hora", "23:59", null)
     a.agendar(lista, "Tirar o lixo", nota, terca, idb)
     val ag = b.painel(idb).agendas.single()

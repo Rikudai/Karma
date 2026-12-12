@@ -41,6 +41,10 @@ data class Novidade(@DrawableRes val icone: Int, val cor: Tipo, val titulo: Stri
 
 /** Por versionCode. Cada versão nova acrescenta uma entrada, e o painel junta tudo que a pessoa ainda não viu. */
 val NOVIDADES: Map<Int, List<Novidade>> = mapOf(
+  10 to listOf(
+    Novidade(R.drawable.ui_resumo, Tipo.FAMILIA, "Tarefa no extrato", "No extrato de karma do Perfil, cada movimento mostra a tarefa que gerou os pontos, com a medalha se ela desbloqueou um título."),
+    Novidade(R.drawable.ui_lista, Tipo.COMPRAS, "Arraste entre as abas", "Arraste para o lado para passar de Tarefas para Agenda, Pessoas e Perfil. Tocar na barra de baixo continua valendo."),
+  ),
   9 to listOf(
     Novidade(R.drawable.ui_grupo, Tipo.FAMILIA, "Histórico do grupo", "Em Perfil > Dos grupos, as tarefas concluídas e perdidas, com quem ganhou ou perdeu pontos e quanto."),
     Novidade(R.drawable.ui_titulo, Tipo.COMPRAS, "Medalha na tarefa", "A tarefa que desbloqueou um título mostra a medalha ao lado de quem a ganhou."),

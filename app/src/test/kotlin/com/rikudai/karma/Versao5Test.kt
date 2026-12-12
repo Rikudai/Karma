@@ -23,6 +23,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
@@ -139,7 +140,7 @@ class Versao5Test {
   private fun rush(deMin: Long = -60, ateMin: Long = 134) = Rush(Instant.now().plusSeconds(deMin * 60).toString(), Instant.now().plusSeconds(ateMin * 60 + 30).toString())
   private fun comRush(r: Rush = rush(), e: Estado = Amostra.estado()) = e.copy(painel = e.painel!!.copy(rushes = listOf(r)))
   private fun trio(p: Painel = Amostra.painel()) = p.copy(membros = p.membros + Membro("g", "c"))
-  private fun rolarAte(descricao: String) = tela.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasContentDescription(descricao))
+  private fun rolarAte(descricao: String) = tela.onAllNodes(hasScrollAction() and !hasTestTag("abas")).onFirst().performScrollToNode(hasContentDescription(descricao))
   private fun noDialogo(texto: String) = tela.onNode(hasText(texto) and hasAnyAncestor(isDialog()))
   private fun marcar(nome: String) = tela.onNode(isToggleable() and hasText(nome) and hasAnyAncestor(isDialog()))
   private fun concluir(titulo: String) {
@@ -457,6 +458,7 @@ class Versao5Test {
       novidadesDesde(5, 6).map { it.titulo })
     assertEquals(listOf("Prejuízo dividido", "Valor surpresa"), novidadesDesde(6, 7).map { it.titulo })
     assertEquals(listOf("Histórico do grupo", "Medalha na tarefa"), novidadesDesde(8, 9).map { it.titulo })
-    assertEquals(9, BuildConfig.VERSION_CODE); assertEquals("0.8.0", BuildConfig.VERSION_NAME.substringBefore('-'))
+    assertEquals(listOf("Tarefa no extrato", "Arraste entre as abas"), novidadesDesde(9, 10).map { it.titulo })
+    assertEquals(10, BuildConfig.VERSION_CODE); assertEquals("0.8.1", BuildConfig.VERSION_NAME.substringBefore('-'))
   }
 }

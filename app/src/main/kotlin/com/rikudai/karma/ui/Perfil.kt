@@ -47,6 +47,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rikudai.karma.R
 import com.rikudai.karma.dados.Evento
@@ -281,7 +282,16 @@ fun MeuPerfil(p: Painel, extrato: List<Evento>?, ocupado: Boolean, abrirRealizad
     items(extrato.orEmpty(), key = { "e${it.id}" }) { ev ->
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-          Text(when (ev.kind) { "conclusao" -> "Tarefa concluída"; "perda" -> "Tarefa perdida no grupo"; else -> "Dia sem tarefas" })
+          val tipo = when (ev.kind) { "conclusao" -> "Tarefa concluída"; "perda" -> "Tarefa perdida no grupo"; else -> "Dia sem tarefas" }
+          val nome = ev.tarefa
+          if (nome == null) Text(tipo)
+          else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              Text(nome, Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis)
+              MedalhasDaTarefa(p, ev.titulos, perfil)
+            }
+            Text(tipo, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
           Text(diaPorExtenso(instante(ev.at).atZone(zona).toLocalDate(), LocalDate.now(zona)) + ", " + hora(instante(ev.at), zona),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

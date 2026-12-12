@@ -25,6 +25,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -121,7 +122,7 @@ class InterfaceTest {
     mostrar { Surface(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalFotos provides vm.e.fotos) { Principal(vm.e, vm.e.painel!!, vm, {}, { _, _ -> }, {}, {}) } } }
   }
   private fun tarefa(id: String) = vm.e.painel!!.tarefas.firstOrNull { it.id == id }
-  private fun rolarAte(descricao: String) = tela.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasContentDescription(descricao))
+  private fun rolarAte(descricao: String) = tela.onAllNodes(hasScrollAction() and !hasTestTag("abas")).onFirst().performScrollToNode(hasContentDescription(descricao))
   private fun noDialogo(texto: String) = tela.onNode(hasText(texto) and hasAnyAncestor(isDialog()))
 
   // Grupo
@@ -360,7 +361,7 @@ class InterfaceTest {
     app()
     foto("app-06-lista")
     // A lista é preguiçosa: só existe o que está na tela, então rola até cada cartão.
-    fun rolar(m: SemanticsMatcher) = tela.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(m)
+    fun rolar(m: SemanticsMatcher) = tela.onAllNodes(hasScrollAction() and !hasTestTag("abas")).onFirst().performScrollToNode(m)
     rolar(hasContentDescription("Dispensar: Lavar a louça"))
     tela.onNodeWithContentDescription("Dispensar: Lavar a louça").assertExists()
     tela.onAllNodesWithText("Bônus").onFirst().assertExists()
