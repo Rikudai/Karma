@@ -45,9 +45,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.rikudai.karma.R
 import com.rikudai.karma.dados.Evento
+import com.rikudai.karma.dados.ItemHistorico
 import com.rikudai.karma.dados.Painel
 import com.rikudai.karma.dados.Perfil
 import com.rikudai.karma.dados.ProgressoTitulo
@@ -92,18 +95,24 @@ fun TelaDeRealizadas(e: Estado, p: Painel, vm: Acoes, voltar: () -> Unit) {
       if (e.semInternet) FaixaSemInternet()
       if (e.realizadas == null && e.erroRealizadas != null)
         Vazio("Não foi possível carregar", e.erroRealizadas, "Tentar de novo") { vm.carregarRealizadas() }
-      else Realizadas(p, e.realizadas)
+      else Realizadas(p, e.realizadas, e.historico)
     }
   }
 }
 
+/**
+ * "Minhas" vem das realizadas, que sobrevivem à exclusão do grupo. "Dos grupos" é o histórico: concluídas e perdidas, com
+ * quem ganhou ou perdeu pontos e as medalhas que cada tarefa desbloqueou. Sem [historico] (servidor sem a migração 20),
+ * "Dos grupos" mostra as realizadas do grupo, como antes.
+ */
 @Composable
-fun Realizadas(p: Painel, lista: List<Realizada>?) {
+fun Realizadas(p: Painel, lista: List<Realizada>?, historico: List<ItemHistorico>? = null) {
   var minhas by rememberSaveable { mutableStateOf(true) }
   if (lista == null) { Carregando(); return }
   val zona = ZoneId.systemDefault()
   val hoje = LocalDate.now(zona)
-  val vistas = lista.filter { !minhas || it.pessoa == p.eu }
+  // As medalhas que cada tarefa me deu, para aparecerem também nas minhas.
+  val meusTitulos = historico.orEmpty().associate { h -> h.tarefa to h.pessoas.firstOrNull { it.pessoa == p.eu }?.titulos.orEmpty() }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = margens, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     item {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -111,6 +120,17 @@ fun Realizadas(p: Painel, lista: List<Realizada>?) {
         FilterChip(!minhas, { minhas = false }, { Text("Dos grupos") })
       }
     }
+    if (!minhas && historico != null) {
+      if (historico.isEmpty()) item {
+        Vazio("Nada no histórico ainda", "As tarefas concluídas e perdidas dos seus grupos aparecem aqui, com quem ganhou ou perdeu pontos.")
+      }
+      historico.groupBy { instante(it.quando).atZone(zona).toLocalDate() }.forEach { (dia, itens) ->
+        item(key = "d$dia") { Secao(diaPorExtenso(dia, hoje)) }
+        items(itens, key = { "h" + it.tarefa }) { h -> ItemDoHistorico(p, h, zona) }
+      }
+      return@LazyColumn
+    }
+    val vistas = lista.filter { !minhas || it.pessoa == p.eu }
     if (vistas.isEmpty()) item { Vazio("Nada concluído ainda", "As tarefas que você concluir aparecem aqui, com a data.") }
     vistas.groupBy { instante(it.quando).atZone(zona).toLocalDate() }.forEach { (dia, itens) ->
       item(key = dia.toString()) { Secao(diaPorExtenso(dia, hoje)) }
@@ -124,10 +144,50 @@ fun Realizadas(p: Painel, lista: List<Realizada>?) {
               p.perfil(r.pessoa)?.name.takeIf { !minhas }).joinToString(" · "),
               style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
+          if (r.pessoa == p.eu) MedalhasDaTarefa(p, meusTitulos[r.tarefa].orEmpty(), p.perfil(p.eu))
           Text("+${r.awarded}", style = MaterialTheme.typography.titleMedium, color = LocalKarma.current.positivo)
         }
       }
     }
+  }
+}
+
+/** Nome de quem não está mais em nenhum grupo meu: o perfil dela não aparece para mim. */
+private const val SAIU = "Quem saiu do grupo"
+
+@Composable
+private fun ItemDoHistorico(p: Painel, h: ItemHistorico, zona: ZoneId) {
+  val k = LocalKarma.current
+  val grupo = p.grupos.takeIf { it.size > 1 }?.firstOrNull { it.id == h.grupo }?.name
+  Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Selo(Tipo.de(h.type), 36.dp)
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Text(h.title, style = MaterialTheme.typography.bodyLarge)
+      Text(listOfNotNull(hora(instante(h.quando), zona), if (h.perdida) "Perdida" else "Concluída", grupo).joinToString(" · "),
+        style = MaterialTheme.typography.bodyMedium, color = if (h.perdida) k.negativo else MaterialTheme.colorScheme.onSurfaceVariant)
+      if (h.pessoas.isEmpty() && h.bonus && h.perdida)
+        Text("Bônus: ninguém perdeu pontos", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      h.pessoas.sortedWith(compareBy({ it.pessoa != p.eu }, { p.perfil(it.pessoa)?.name ?: "￿" })).forEach { a ->
+        val perfil = p.perfil(a.pessoa)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Retrato(perfil, 24.dp)
+          Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(perfil?.name ?: SAIU, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium)
+            MedalhasDaTarefa(p, a.titulos, perfil)
+          }
+          Text(if (h.perdida) "−${a.points}" else "+${a.points}", style = MaterialTheme.typography.titleSmall,
+            color = if (h.perdida) k.negativo else k.positivo)
+        }
+      }
+    }
+  }
+}
+
+/** As medalhas que a tarefa desbloqueou para a pessoa. Título que o app ainda não conhece fica de fora. */
+@Composable
+private fun MedalhasDaTarefa(p: Painel, slugs: List<String>, dono: Perfil?) {
+  slugs.mapNotNull { s -> p.titulos.firstOrNull { it.slug == s } }.forEach { t ->
+    Box(Modifier.semantics { contentDescription = "Desbloqueou o título ${t.nome(dono?.tituloAlt == true)}" }) { Medalha(t, true, 24.dp) }
   }
 }
 

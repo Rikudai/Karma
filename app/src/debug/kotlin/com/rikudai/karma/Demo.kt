@@ -23,10 +23,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import com.rikudai.karma.avisos.Periodo
 import com.rikudai.karma.avisos.TipoAviso
+import com.rikudai.karma.dados.Afetado
 import com.rikudai.karma.dados.Agenda
 import com.rikudai.karma.dados.Convite
 import com.rikudai.karma.dados.Evento
 import com.rikudai.karma.dados.Grupo
+import com.rikudai.karma.dados.ItemHistorico
 import com.rikudai.karma.dados.Lista
 import com.rikudai.karma.dados.Membro
 import com.rikudai.karma.dados.Painel
@@ -119,8 +121,13 @@ object Amostra {
 
   fun estado() = Estado(sessao = Sessao.DENTRO, painel = painel(), fotos = mapOf("b" to foto()), grupoPadrao = "g",
     extrato = listOf(Evento(1, "conclusao", 20.0, -6.5, daqui(-60)), Evento(2, "perda", 0.0, 45.0, daqui(-900))),
-    realizadas = listOf(Realizada("1", "a", "g", "Varrer a sala", "limpeza", 11, 11, daqui(-30)),
-      Realizada("2", "b", "g", "Fazer o almoço", "cozinha", 45, 40, daqui(-1600))),
+    realizadas = listOf(Realizada("1", "a", "g", "Varrer a sala", "limpeza", 11, 11, daqui(-30), "t1"),
+      Realizada("2", "b", "g", "Fazer o almoço", "cozinha", 45, 40, daqui(-1600), "t3")),
+    historico = listOf(
+      ItemHistorico("t1", "g", "Varrer a sala", "limpeza", "concluida", daqui(-30), pessoas = listOf(Afetado("a", 11, listOf("mestre_limpeza")))),
+      ItemHistorico("t2", "g", "Regar as plantas", "animais", "perdida", daqui(-200),
+        pessoas = listOf(Afetado("a", 8), Afetado("b", 8, listOf("socio_sofa")))),
+      ItemHistorico("t3", "g", "Fazer o almoço", "cozinha", "concluida", daqui(-1600), pessoas = listOf(Afetado("b", 40)))),
     proximas = mapOf("g" to listOf(Proxima("s", "Tirar o lixo", 6, daqui(2000), daqui(2900)))))
 }
 

@@ -155,7 +155,32 @@ data class Realizada(
   val points: Int,
   val awarded: Int,
   @SerialName("completed_at") val quando: String,
+  /** Nula quando a tarefa foi apagada junto com o grupo. */
+  @SerialName("task_id") val tarefa: String? = null,
 )
+
+/** Quem ganhou (na concluída) ou perdeu (na perdida) pontos com uma tarefa, e os títulos que ela desbloqueou para a pessoa. */
+@Serializable
+data class Afetado(
+  @SerialName("user_id") val pessoa: String,
+  val points: Int = 0,
+  @SerialName("titles") val titulos: List<String> = emptyList(),
+)
+
+/** Uma tarefa concluída ou perdida no histórico dos grupos. Pode vir sem [pessoas]: Bônus perdida não tira de ninguém. */
+@Serializable
+data class ItemHistorico(
+  @SerialName("task_id") val tarefa: String,
+  @SerialName("group_id") val grupo: String,
+  val title: String,
+  val type: String,
+  val status: String,
+  @SerialName("closed_at") val quando: String,
+  val bonus: Boolean = false,
+  @SerialName("people") val pessoas: List<Afetado> = emptyList(),
+) {
+  val perdida get() = status == "perdida"
+}
 
 @Serializable
 data class Titulo(

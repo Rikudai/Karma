@@ -152,6 +152,16 @@ não muda acessos.
 | restricoes | 111 | `2c50b49db082d2b22e1da110bd9e1b95` |
 | titulos | 47 | `398587ef3b96e822a7dd45693215d59e` |
 
+## Migração 20: pendente, ainda não aplicada
+
+Histórico do grupo. `public.group_history(p_limit default 200, máx. 500)` devolve as últimas tarefas concluídas e perdidas
+dos grupos de quem está logado, com `people`: quem ganhou (concluída) ou perdeu (perdida) pontos, quanto, e os títulos
+que a tarefa desbloqueou para cada um. Bônus perdida vem com `people` vazio. `user_titles` ganha `task_id`, preenchido
+por gatilho (`private.title_task`) a partir do evento de karma da pessoa no mesmo instante. Os títulos já ganhos são
+ligados pelo instante quando uma única tarefa da pessoa fechou nele; os de tarefas vencidas juntas ficam sem tarefa.
+Só acrescenta: o app 0.7.0 segue igual, e o app novo sem a 20 mostra "Dos grupos" como antes. Depois de aplicar,
+registrar aqui a data e as impressões digitais.
+
 ## Login com Google
 
 - **Google Cloud:** projeto `karma-516223`, gratuito e sem faturamento. Cliente Web "Karma servidor (Supabase)" e cliente

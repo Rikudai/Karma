@@ -100,10 +100,19 @@ class KarmaRepo(private val sb: SupabaseClient) {
   suspend fun temporada(grupo: String): Temporada = rpc("season_board") { put("p_group", grupo); put("p_month", null as String?) }.decodeAs()
 
   suspend fun realizadas(): List<Realizada> =
-    tabela("completions").select(Columns.raw("id,user_id,group_id,title,type,points,awarded,completed_at")) {
+    tabela("completions").select(Columns.raw("id,user_id,group_id,title,type,points,awarded,completed_at,task_id")) {
       order("completed_at", Order.DESCENDING)
       limit(200)
     }.decodeList()
+
+  /** Concluídas e perdidas dos meus grupos, com quem foi afetado. Nulo se o servidor ainda não tem a migração 20. */
+  suspend fun historico(): List<ItemHistorico>? = try {
+    sb.postgrest.rpc("group_history").decodeList<ItemHistorico>()
+  } catch (e: CancellationException) {
+    throw e
+  } catch (_: Exception) {
+    null
+  }
 
   suspend fun extrato(): List<Evento> =
     tabela("karma_events").select(Columns.raw("id,kind,delta_positive,delta_negative,at")) {

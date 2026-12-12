@@ -16,6 +16,7 @@ import com.rikudai.karma.dados.Atualizador
 import com.rikudai.karma.dados.CredencialGoogle
 import com.rikudai.karma.dados.Evento
 import com.rikudai.karma.dados.Fotos
+import com.rikudai.karma.dados.ItemHistorico
 import com.rikudai.karma.dados.LoginGoogle
 import com.rikudai.karma.dados.Nota
 import com.rikudai.karma.dados.Painel
@@ -33,7 +34,9 @@ import java.time.LocalTime
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +55,8 @@ data class Estado(
   val ocupado: Boolean = false,
   val realizadas: List<Realizada>? = null,
   val erroRealizadas: String? = null,
+  /** Concluídas e perdidas dos grupos, com quem foi afetado. Nulo também quando o servidor não tem a migração 20. */
+  val historico: List<ItemHistorico>? = null,
   val extrato: List<Evento>? = null,
   val proximas: Map<String, List<Proxima>> = emptyMap(),
   val grupoPadrao: String? = null,
@@ -375,7 +380,7 @@ class AppVM(app: Application) : AndroidViewModel(app), Acoes {
     val aviso = _estado.value.painel?.let { prejuizo(t, it) }
     g.repo.perder(t.id)
     g.avisos.tirarDaBarra(t.id)
-    _estado.update { e -> e.copy(painel = e.painel?.let { p -> p.copy(tarefas = p.tarefas.filter { it.id != t.id }) }, extrato = null) }
+    _estado.update { e -> e.copy(painel = e.painel?.let { p -> p.copy(tarefas = p.tarefas.filter { it.id != t.id }) }, realizadas = null, extrato = null) }
     _recados.send(if (aviso == null) "Tarefa perdida." else "Tarefa perdida: $aviso.")
   }
 
@@ -419,8 +424,11 @@ class AppVM(app: Application) : AndroidViewModel(app), Acoes {
     val eu = g.repo.eu
     _estado.update { it.copy(erroRealizadas = null) }
     try {
-      val r = g.repo.realizadas()
-      if (g.repo.eu == eu) _estado.update { it.copy(realizadas = r) }
+      val (r, h) = coroutineScope {
+        val h = async { g.repo.historico() }
+        g.repo.realizadas() to h.await()
+      }
+      if (g.repo.eu == eu) _estado.update { it.copy(realizadas = r, historico = h) }
     } catch (e: CancellationException) {
       throw e
     } catch (e: Throwable) {

@@ -27,9 +27,11 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.CompositionLocalProvider
+import com.rikudai.karma.dados.Afetado
 import com.rikudai.karma.dados.Agenda
 import com.rikudai.karma.dados.Evento
 import com.rikudai.karma.dados.Grupo
+import com.rikudai.karma.dados.ItemHistorico
 import com.rikudai.karma.dados.Lista
 import com.rikudai.karma.dados.Membro
 import com.rikudai.karma.dados.Painel
@@ -155,6 +157,48 @@ class TelasTest {
     tela.onNodeWithText("Fazer o almoço").assertDoesNotExist()
     tela.onNodeWithText("Dos grupos").performClick()
     tela.onNodeWithText("Fazer o almoço").assertIsDisplayed()
+  }
+
+  @Test fun historicoDosGrupos() {
+    val minhas = listOf(Realizada("1", "a", "g", "Varrer a sala", "limpeza", 11, 11, daqui(-30), "t1"))
+    val historico = listOf(
+      ItemHistorico("t1", "g", "Varrer a sala", "limpeza", "concluida", daqui(-30), pessoas = listOf(Afetado("a", 11, listOf("mestre_limpeza")))),
+      ItemHistorico("t2", "g", "Regar as plantas", "animais", "perdida", daqui(-60),
+        pessoas = listOf(Afetado("a", 8), Afetado("b", 8, listOf("varal", "titulo_de_versao_nova")))),
+      ItemHistorico("t3", "g", "Sugestão do dia", "outros", "perdida", daqui(-90), bonus = true),
+      // Antigo, de quem já saiu do grupo, e sem dados de quem foi afetado: não quebra.
+      ItemHistorico("t4", "g", "Lavar o carro", "outros", "concluida", daqui(-120), pessoas = listOf(Afetado("z", 15))),
+      ItemHistorico("t5", "g", "Passar pano", "limpeza", "concluida", daqui(-150)))
+    mostrar("historico-minhas", escuro = false) { Realizadas(painel, minhas, historico) }
+    tela.onNodeWithContentDescription("Desbloqueou o título Mestre da limpeza").assertIsDisplayed()
+    tela.onNodeWithText("Dos grupos").performClick()
+    foto("historico-grupos")
+    tela.onNodeWithText("Regar as plantas").assertIsDisplayed()
+    tela.onNodeWithText("Beto").assertIsDisplayed()
+    assertEquals(2, tela.onAllNodesWithText("−8").fetchSemanticsNodes().size)
+    tela.onNodeWithContentDescription("Desbloqueou o título Rei do varal").assertIsDisplayed()
+    tela.onNodeWithText("Bônus: ninguém perdeu pontos").assertIsDisplayed()
+    tela.onNodeWithText("Quem saiu do grupo").performScrollTo().assertIsDisplayed()
+    tela.onNodeWithText("+15").assertIsDisplayed()
+    tela.onNodeWithText("Passar pano").performScrollTo().assertIsDisplayed()
+  }
+
+  @Test fun historicoVazio() {
+    mostrar("historico-vazio") { Realizadas(painel, emptyList(), emptyList()) }
+    tela.onNodeWithText("Dos grupos").performClick()
+    tela.onNodeWithText("Nada no histórico ainda").assertIsDisplayed()
+  }
+
+  @Test fun historicoLidoDoServidor() {
+    val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; explicitNulls = true }
+    val itens = json.decodeFromString<List<ItemHistorico>>("""[
+      {"task_id":"t","group_id":"g","title":"Louça","type":"cozinha","status":"perdida","closed_at":"2026-12-01T15:01:00+00:00",
+       "bonus":false,"people":[{"user_id":"a","points":10,"titles":["socio_sofa"]},{"user_id":"b","points":10,"titles":[]}]},
+      {"task_id":"u","group_id":"g","title":"Lixo","type":"limpeza","status":"concluida","closed_at":"2026-12-01T15:00:00+00:00",
+       "bonus":false,"people":[]}]""")
+    assertEquals(listOf(Afetado("a", 10, listOf("socio_sofa")), Afetado("b", 10)), itens[0].pessoas)
+    assertEquals(true, itens[0].perdida)
+    assertEquals(emptyList<Afetado>(), itens[1].pessoas)
   }
 
   private val detector by lazy { Detector(File("src/main/assets/palavras.json").readText()) }
