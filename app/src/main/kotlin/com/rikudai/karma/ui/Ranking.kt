@@ -33,8 +33,8 @@ import com.rikudai.karma.dominio.comSinal
 
 /** Faixa de saldo de cada nível, como em Regras.categoria. */
 val Categoria.faixa: String get() = when (this) {
-  Categoria.PROFISSIONAL -> "Mais de 1000"
-  Categoria.GENTE_BOA -> "Mais de 300, até 1000"
+  Categoria.PROFISSIONAL -> "Entra com 550 ou mais e só cai abaixo de 500"
+  Categoria.GENTE_BOA -> "Mais de 300, abaixo de 550"
   Categoria.INDIFERENTE -> "De −100 a 300"
   Categoria.AMADOR -> "De −300 até menos de −100"
   Categoria.PREGUICOSO -> "De −600 até menos de −300"
@@ -50,20 +50,19 @@ val Categoria.descricao: String get() = when (this) {
   Categoria.DESLEIXADO -> "O fundo do poço. Dá para sair, e quem volta daqui até Gente Boa ganha o título Volta por cima."
 }
 
-/** Quanto falta para o nível de cima. Nulo no topo. */
-fun faltaParaSubir(saldo: Double): Pair<Categoria, Int>? {
-  val c = Regras.categoria(saldo)
-  val acima = Categoria.entries.getOrNull(c.ordinal - 1) ?: return null
+/** Quanto falta, a partir do nível [atual], para o nível de cima. Nulo no topo. */
+fun faltaParaSubir(saldo: Double, atual: Categoria = Regras.categoria(saldo)): Pair<Categoria, Int>? {
+  val acima = Categoria.entries.getOrNull(atual.ordinal - 1) ?: return null
   val piso = when (acima) {
-    Categoria.PROFISSIONAL -> 1000.0
+    Categoria.PROFISSIONAL -> Regras.ENTRA_PROFISSIONAL
     Categoria.GENTE_BOA -> 300.0
     Categoria.INDIFERENTE -> -100.0
     Categoria.AMADOR -> -300.0
     else -> -600.0
   }
-  // Nos dois níveis de cima é preciso passar do piso; nos outros basta alcançá-lo.
+  // Para Gente Boa é preciso passar do piso; nos outros basta alcançá-lo.
   val falta = piso - saldo
-  return acima to if (acima <= Categoria.GENTE_BOA) kotlin.math.floor(falta).toInt() + 1 else kotlin.math.ceil(falta).toInt()
+  return acima to (if (acima == Categoria.GENTE_BOA) kotlin.math.floor(falta).toInt() + 1 else kotlin.math.ceil(falta).toInt()).coerceAtLeast(1)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,7 +75,7 @@ fun Ranking(p: Painel, voltar: () -> Unit) {
   }) { borda ->
     Column(Modifier.padding(borda).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text("O nível vem do saldo: karma positivo menos karma negativo.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-      Text("Seu saldo: ${comSinal(saldo.total)}" + (faltaParaSubir(saldo.total)?.let { (c, n) -> ". Faltam ${pontos(n)} para ${c.nome}." } ?: ". Você está no topo."),
+      Text("Seu saldo: ${comSinal(saldo.total)}" + (faltaParaSubir(saldo.total, minha)?.let { (c, n) -> ". Faltam ${pontos(n)} para ${c.nome}." } ?: ". Você está no topo."),
         style = MaterialTheme.typography.titleMedium)
       Card(Modifier.fillMaxWidth()) {
         Categoria.entries.forEachIndexed { i, c ->

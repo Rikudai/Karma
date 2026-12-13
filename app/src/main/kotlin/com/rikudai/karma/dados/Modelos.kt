@@ -37,7 +37,8 @@ data class Saldo(
 ) {
   val total get() = positive - negative
   val categoria get() = Categoria.de(category)
-  val folga get() = Regras.folga(total)
+  /** Pelo nível que o servidor gravou: o Profissional entre 500 e 549,99 só cai abaixo de 500. */
+  val folga get() = Regras.folga(total, categoria)
 }
 
 @Serializable

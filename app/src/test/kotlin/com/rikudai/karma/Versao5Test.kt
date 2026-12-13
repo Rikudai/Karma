@@ -459,6 +459,7 @@ class Versao5Test {
     assertEquals(listOf("Prejuízo dividido", "Valor surpresa"), novidadesDesde(6, 7).map { it.titulo })
     assertEquals(listOf("Histórico do grupo", "Medalha na tarefa"), novidadesDesde(8, 9).map { it.titulo })
     assertEquals(listOf("Tarefa no extrato", "Arraste entre as abas"), novidadesDesde(9, 10).map { it.titulo })
-    assertEquals(10, BuildConfig.VERSION_CODE); assertEquals("0.8.1", BuildConfig.VERSION_NAME.substringBefore('-'))
+    assertEquals(listOf("Profissional a partir de 550"), novidadesDesde(10, 11).map { it.titulo })
+    assertEquals(11, BuildConfig.VERSION_CODE); assertEquals("0.8.2", BuildConfig.VERSION_NAME.substringBefore('-'))
   }
 }

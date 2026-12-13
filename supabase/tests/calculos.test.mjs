@@ -25,7 +25,7 @@ test('valor atual cai em linha reta', async () => {
 });
 
 test('categorias', async () => {
-  for (const [n, c] of [[1000.01,'profissional'],[1000,'gente_boa'],[300.01,'gente_boa'],[300,'indiferente'],
+  for (const [n, c] of [[550,'profissional'],[549.99,'gente_boa'],[300.01,'gente_boa'],[300,'indiferente'],
     [0,'indiferente'],[-100,'indiferente'],[-100.01,'amador'],[-300,'amador'],[-300.01,'preguicoso'],
     [-600,'preguicoso'],[-600.01,'desleixado']])
     assert.equal(await t.one('select private.category($1)', [n]), c, String(n));

@@ -141,7 +141,7 @@ class AcoesDemo(inicio: Estado = Amostra.estado(), private val recado: (String) 
   private fun tirar(t: Tarefa) = painel { p -> p.copy(tarefas = p.tarefas.filter { it.id != t.id }) }
   private fun mudarSaldo(quem: String, pos: Double, neg: Double) = painel { p ->
     val s = p.saldo(quem).let { it.copy(positive = it.positive + pos, negative = it.negative + neg) }
-    p.copy(saldos = p.saldos.filter { it.pessoa != quem } + s.copy(category = Regras.categoria(s.total).slug))
+    p.copy(saldos = p.saldos.filter { it.pessoa != quem } + s.copy(category = Regras.categoria(s.total, s.categoria).slug))
   }
 
   override fun criarGrupo(nome: String, depois: (String) -> Unit) {

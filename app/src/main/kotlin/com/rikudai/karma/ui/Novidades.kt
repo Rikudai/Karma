@@ -41,6 +41,9 @@ data class Novidade(@DrawableRes val icone: Int, val cor: Tipo, val titulo: Stri
 
 /** Por versionCode. Cada versão nova acrescenta uma entrada, e o painel junta tudo que a pessoa ainda não viu. */
 val NOVIDADES: Map<Int, List<Novidade>> = mapOf(
+  11 to listOf(
+    Novidade(R.drawable.ui_titulo, Tipo.COMPRAS, "Profissional a partir de 550", "Com saldo de 550 ou mais você vira Profissional. Depois de entrar, só cai se o saldo ficar abaixo de 500."),
+  ),
   10 to listOf(
     Novidade(R.drawable.ui_resumo, Tipo.FAMILIA, "Tarefa no extrato", "No extrato de karma do Perfil, cada movimento mostra a tarefa que gerou os pontos, com a medalha se ela desbloqueou um título."),
     Novidade(R.drawable.ui_lista, Tipo.COMPRAS, "Arraste entre as abas", "Arraste para o lado para passar de Tarefas para Agenda, Pessoas e Perfil. Tocar na barra de baixo continua valendo."),

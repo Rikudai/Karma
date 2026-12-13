@@ -31,8 +31,18 @@ object Regras {
       Duration.between(inicio, prazo).toMillis()).toInt()
   }
 
-  fun categoria(saldo: Double): Categoria = when {
-    saldo > 1000 -> Categoria.PROFISSIONAL
+  /** Saldo com que se entra no Profissional. */
+  const val ENTRA_PROFISSIONAL = 550.0
+  /** Quem já é Profissional só cai abaixo disto. */
+  const val CAI_PROFISSIONAL = 500.0
+
+  /**
+   * Nível do saldo, como private.category no servidor (migração 21). [anterior] é o nível que a pessoa já tinha:
+   * entre 500 e 549,99 quem já era Profissional continua, e quem não era ainda não entra.
+   */
+  fun categoria(saldo: Double, anterior: Categoria? = null): Categoria = when {
+    saldo >= ENTRA_PROFISSIONAL -> Categoria.PROFISSIONAL
+    anterior == Categoria.PROFISSIONAL && saldo >= CAI_PROFISSIONAL -> Categoria.PROFISSIONAL
     saldo > 300 -> Categoria.GENTE_BOA
     saldo >= -100 -> Categoria.INDIFERENTE
     saldo >= -300 -> Categoria.AMADOR
@@ -43,9 +53,9 @@ object Regras {
   /** Parte de cada pessoa, cortada no centavo como no servidor. */
   fun parte(valor: Int, pessoas: Int): Double = floor(valor * 100.0 / pessoas.coerceAtLeast(1)) / 100
 
-  /** Quantos pontos faltam para cair de categoria, ou nulo se não há para onde cair. */
-  fun folga(saldo: Double): Int? = when (categoria(saldo)) {
-    Categoria.PROFISSIONAL -> saldo - 1000
+  /** Quantos pontos faltam para cair do nível [atual], ou nulo se não há para onde cair. */
+  fun folga(saldo: Double, atual: Categoria = categoria(saldo)): Int? = when (atual) {
+    Categoria.PROFISSIONAL -> saldo - CAI_PROFISSIONAL
     Categoria.GENTE_BOA -> saldo - 300
     Categoria.INDIFERENTE -> saldo + 100
     Categoria.AMADOR -> saldo + 300

@@ -27,6 +27,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.rikudai.karma.ui.Ranking
 import com.rikudai.karma.dados.Afetado
 import com.rikudai.karma.dados.Agenda
 import com.rikudai.karma.dados.Evento
@@ -146,8 +150,39 @@ class TelasTest {
   }
 
   @Test fun avisoDeQueda() {
-    mostrar("perfil-queda") { MeuPerfil(painel.copy(saldos = listOf(Saldo("a", 1020.0, 0.0, "profissional"))), emptyList(), false) { _, _ -> } }
+    mostrar("perfil-queda") { MeuPerfil(painel.copy(saldos = listOf(Saldo("a", 520.0, 0.0, "profissional"))), emptyList(), false) { _, _ -> } }
     tela.onNodeWithText("Faltam 20 pontos para você cair para Gente Boa.").assertIsDisplayed()
+  }
+
+  /** O nível na tela é o que o servidor gravou: com 520, quem já era Profissional continua, e quem não era não entra. */
+  @Test fun nivelEntre500e549SegueOServidor() {
+    fun com(categoria: String) = painel.copy(saldos = listOf(Saldo("a", 520.0, 0.0, categoria), Saldo("b", 520.0, 0.0, categoria)))
+    fun nome(texto: String) = tela.onAllNodesWithText(texto).fetchSemanticsNodes().size
+
+    var p by mutableStateOf(com("profissional"))
+    var aba by mutableStateOf("perfil")
+    mostrar("nivel-520-profissional") {
+      when (aba) {
+        "perfil" -> MeuPerfil(p, emptyList(), false) { _, _ -> }
+        "pessoas" -> Pessoas(p, g, false, { _, _ -> }, {}, {}, {})
+        else -> Ranking(p) {}
+      }
+    }
+    assertEquals(1, nome("Profissional")); assertEquals(0, nome("Gente Boa"))
+    tela.onNodeWithText("Faltam 20 pontos para você cair para Gente Boa.").assertIsDisplayed()
+    aba = "pessoas"; tela.waitForIdle()
+    assertEquals("Beto sem título mostra o nível", 1, nome("Profissional"))
+    aba = "ranking"; tela.waitForIdle()
+    tela.onNodeWithText("Seu saldo: +520. Você está no topo.").assertIsDisplayed()
+
+    p = com("gente_boa"); aba = "perfil"; tela.waitForIdle()
+    foto("nivel-520-gente-boa")
+    assertEquals(0, nome("Profissional")); assertEquals(1, nome("Gente Boa"))
+    tela.onNodeWithText("para você cair", substring = true).assertDoesNotExist()
+    aba = "pessoas"; tela.waitForIdle()
+    assertEquals(1, nome("Gente Boa"))
+    aba = "ranking"; tela.waitForIdle()
+    tela.onNodeWithText("Seu saldo: +520. Faltam 30 pontos para Profissional.").assertIsDisplayed()
   }
 
   @Test fun realizadas() {

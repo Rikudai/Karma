@@ -4,9 +4,9 @@
 - Migrações em `supabase/migrations`, aplicadas em ordem. Nenhum segredo fica neste repositório.
 - Testes locais, sem Docker: `cd supabase/tests && npm ci && npm test` (Postgres 17 real e descartável).
 
-## Estado: publicado até a migração 20 (2026-12-12)
+## Estado: publicado até a migração 21 (2026-12-13)
 
-As 20 migrações estão aplicadas e o esquema é idêntico ao testado. Conta nova só nasce por login Google (ver o fim
+As 21 migrações estão aplicadas e o esquema é idêntico ao testado. Conta nova só nasce por login Google (ver o fim
 deste arquivo). As duas contas de teste foram criadas pelo administrador e as senhas ficam só em
 `.local/contas-de-teste.txt`, fora do Git. A tabela a seguir é o histórico das migrações 1 a 9.
 
@@ -177,6 +177,38 @@ agendada na sessão do console com `/IT /RL LIMITED`.
 | colunas | 177 | `cb8111ffc0108c56737093f3017d7062` |
 | execucao | 66 | `99c223d15ea188685fa2277ca935d324` |
 | funcoes | 129 | `d8e96b9d402ad33f28036693245c9468` |
+| gatilhos | 3 | `944fdcccfb51a2c26ae5912abe4361bb` |
+| indices | 58 | `593442443757b7117858e79229c06c76` |
+| politicas | 16 | `72eb62d21b09a1fbb303aa557969f6c4` |
+| restricoes | 112 | `bb0c4d93616f918901c20c8d000f7d7e` |
+| titulos | 47 | `398587ef3b96e822a7dd45693215d59e` |
+
+## Migração 21: aplicada em 2026-12-13 (para o app 0.8.2)
+
+`20261213000021_profissional_550.sql`. Profissional com histerese: entra com saldo de 550 ou mais e só cai abaixo de 500;
+entre 500 e 549,99 fica o nível que a pessoa já tinha. A memória é a coluna que já existia, `karma_balances.category`:
+`private.category(net, prev)` (nova) decide com o nível gravado, e `private.apply_karma`, o único lugar que muda
+saldos, passa a chamá-la. `private.category(net)` vira o nível sem memória (Profissional com 550 ou mais). Os outros
+limites não mudam. Nenhuma tabela ou coluna nova.
+
+Ao aplicar, quem tem saldo de 550 ou mais vira Profissional na hora, sem aviso no celular. Quem está entre 500 e
+549,99 nunca entrou pela regra nova (antes era preciso passar de 1000) e continua Gente Boa até chegar a 550. O
+título Fênix (fundo do poço e depois Profissional) fica mais fácil e sai na próxima conclusão de quem já se encaixa.
+Apps até a 0.8.1 mostram o nível que o servidor grava, mas a tela Ranking ainda traz as faixas antigas ("Mais de
+1000") até sair um app novo; o 0.8.2 já mostra "550 ou mais". Testes: `supabase/tests/profissional.test.mjs`.
+
+Aplicada pelo MCP do Supabase (`execute_sql` com `begin`/`commit`), com o conteúdo exato do arquivo e sem registro em
+`supabase_migrations`, como a 12 a 20. Antes, o remoto batia em 9 de 9 com a tabela da 20. Depois, bateu em 9 de 9
+com `fingerprint.sql` no banco do harness com as 21 migrações (rodado por tarefa agendada `/IT /RL LIMITED`). Só
+`funcoes` muda. Os 2 saldos com 550 ou mais (eram Gente Boa) viraram Profissional, sem aviso; ninguém estava entre
+500 e 549,99.
+
+| kind | n | md5 |
+|---|---|---|
+| acessos | 15 | `cffef534b51a80f66ccb599d1a7551ea` |
+| colunas | 177 | `cb8111ffc0108c56737093f3017d7062` |
+| execucao | 66 | `99c223d15ea188685fa2277ca935d324` |
+| funcoes | 130 | `7d285a206b6d4cc34313b824c7a357cd` |
 | gatilhos | 3 | `944fdcccfb51a2c26ae5912abe4361bb` |
 | indices | 58 | `593442443757b7117858e79229c06c76` |
 | politicas | 16 | `72eb62d21b09a1fbb303aa557969f6c4` |

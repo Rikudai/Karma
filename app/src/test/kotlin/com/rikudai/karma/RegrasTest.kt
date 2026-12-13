@@ -44,12 +44,33 @@ class RegrasTest {
     assertEquals(20, v(99, null))
   }
 
-  @Test fun categorias() = listOf(1000.01 to "profissional", 1000.0 to "gente_boa", 300.01 to "gente_boa", 300.0 to "indiferente",
+  @Test fun categorias() = listOf(550.0 to "profissional", 549.99 to "gente_boa", 300.01 to "gente_boa", 300.0 to "indiferente",
     0.0 to "indiferente", -100.0 to "indiferente", -100.01 to "amador", -300.0 to "amador", -300.01 to "preguicoso",
     -600.0 to "preguicoso", -600.01 to "desleixado").forEach { (n, c) -> assertEquals("$n", c, Regras.categoria(n).slug) }
 
+  /** Mesmos vetores de supabase/tests/profissional.test.mjs. */
+  @Test fun profissionalComHisterese() {
+    val p = Categoria.PROFISSIONAL
+    val g = Categoria.GENTE_BOA
+    listOf(
+      Triple(550.0, g, p), Triple(549.99, g, g), Triple(500.0, g, g), // vindo de baixo: só entra com 550
+      Triple(549.0, p, p), Triple(500.0, p, p), Triple(499.99, p, g), // já Profissional: só cai abaixo de 500
+      Triple(250.0, p, Categoria.INDIFERENTE), Triple(-700.0, p, Categoria.DESLEIXADO),
+      Triple(549.99, Categoria.INDIFERENTE, g), Triple(549.99, null, g), Triple(550.0, null, p),
+    ).forEach { (saldo, antes, depois) -> assertEquals("$saldo vindo de $antes", depois, Regras.categoria(saldo, antes)) }
+  }
+
+  @Test fun sequenciaDeSaldosSobeECai() {
+    var c = Categoria.GENTE_BOA
+    val vistos = listOf(540.0, 549.0, 550.0, 549.0, 520.0, 500.0, 499.99, 549.99, 550.0).map { c = Regras.categoria(it, c); c.slug }
+    assertEquals(listOf("gente_boa", "gente_boa", "profissional", "profissional", "profissional", "profissional", "gente_boa",
+      "gente_boa", "profissional"), vistos)
+  }
+
   @Test fun folga() {
-    assertEquals(20, Regras.folga(1020.0)); assertEquals(1, Regras.folga(300.2)); assertNull(Regras.folga(-700.0))
+    assertEquals(20, Regras.folga(520.0, Categoria.PROFISSIONAL)); assertEquals(0, Regras.folga(500.0, Categoria.PROFISSIONAL))
+    assertEquals(220, Regras.folga(520.0, Categoria.GENTE_BOA)); assertEquals(1, Regras.folga(300.2)); assertNull(Regras.folga(-700.0))
+    assertEquals(500, Regras.folga(1000.0))
     Categoria.entries.dropLast(1).forEach { c -> assertTrue(c.ordinal + 1 < Categoria.entries.size) }
   }
 

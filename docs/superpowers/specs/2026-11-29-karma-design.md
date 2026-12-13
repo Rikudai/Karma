@@ -85,14 +85,15 @@ A pessoa pode corrigir o tipo e a duração antes de salvar, mas não os pontos 
 
 | Categoria | Saldo | Escuro | Claro | Ícone |
 |---|---|---|---|---|
-| Profissional | > 1000 [U] | #4FE0C0 | #00705C | estrela |
-| Gente Boa | > 300 até 1000 | #93D8A8 | #38753F | setas duplas para cima |
+| Profissional | ≥ 550 para entrar; só cai < 500 [U] | #4FE0C0 | #00705C | estrela |
+| Gente Boa | > 300 e < 550 (500 a 549,99 de quem já era Profissional fica Profissional) | #93D8A8 | #38753F | setas duplas para cima |
 | Indiferente | ≥ −100 até 300 | #A3B1B0 | #556462 | traço |
 | Amador | ≥ −300 e < −100 | #F2CF63 | #826000 | seta para baixo |
 | Preguiçoso | ≥ −600 e < −300 | #FF9F5C | #A84A00 | setas duplas para baixo |
 | Desleixado | < −600 | #FF6B6B | #B3261E | X |
 
-Faixas fora do Profissional: [P]. Com 500 ou mais de negativo não há como ser Profissional [P].
+Faixas fora do Profissional: [P]. Profissional com histerese desde a migração 21 [U]: o nível gravado em
+`karma_balances.category` é a memória (antes era > 1000, sem memória).
 Nenhuma categoria é permanente [P]. A menos de 50 pontos de cair de categoria, o perfil avisa [C].
 
 ### 3.5 Decaimento diário

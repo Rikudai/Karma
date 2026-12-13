@@ -139,8 +139,8 @@ const saldo = (p, n, fundo = false) => t.q(`update karma_balances set positive=$
   category=private.category($2::numeric-$3::numeric) where user_id=$1`, [ana, p, n, fundo]);
 test('fênix: só quem já caiu', async () => {
   await saldo(1200, 0); await liberar(ana); assert.equal(await tem(ana, 'fenix'), false);
-  await saldo(1000, 0, true); await liberar(ana); assert.equal(await tem(ana, 'fenix'), false);
-  await saldo(1001, 0, true); await liberar(ana); assert.equal(await tem(ana, 'fenix'), true);
+  await saldo(549.99, 0, true); await liberar(ana); assert.equal(await tem(ana, 'fenix'), false);
+  await saldo(550, 0, true); await liberar(ana); assert.equal(await tem(ana, 'fenix'), true);
 });
 test('intocável: teto e zero', async () => {
   await saldo(1499.99, 0); await liberar(ana); await saldo(1500, 0.01); await liberar(ana); assert.equal(await tem(ana, 'intocavel'), false);

@@ -616,11 +616,11 @@ class Versao4Test {
   // Ranking
 
   @Test fun faixasDoRankingSaoAsDaRegra() {
-    val limites = mapOf(1000.01 to Categoria.PROFISSIONAL, 1000.0 to Categoria.GENTE_BOA, 300.01 to Categoria.GENTE_BOA, 300.0 to Categoria.INDIFERENTE,
+    val limites = mapOf(550.0 to Categoria.PROFISSIONAL, 549.99 to Categoria.GENTE_BOA, 300.01 to Categoria.GENTE_BOA, 300.0 to Categoria.INDIFERENTE,
       -100.0 to Categoria.INDIFERENTE, -100.01 to Categoria.AMADOR, -300.0 to Categoria.AMADOR, -300.01 to Categoria.PREGUICOSO,
       -600.0 to Categoria.PREGUICOSO, -600.01 to Categoria.DESLEIXADO)
     limites.forEach { (v, c) -> assertEquals("$v", c, Regras.categoria(v)) }
-    assertEquals(listOf("Mais de 1000", "Mais de 300, até 1000", "De −100 a 300", "De −300 até menos de −100", "De −600 até menos de −300", "Menos de −600"),
+    assertEquals(listOf("Entra com 550 ou mais e só cai abaixo de 500", "Mais de 300, abaixo de 550", "De −100 a 300", "De −300 até menos de −100", "De −600 até menos de −300", "Menos de −600"),
       Categoria.entries.map { it.faixa })
   }
   @Test fun faltaParaSubirLevaMesmoAoNivelDeCima() {
@@ -636,6 +636,13 @@ class Versao4Test {
       v += 0.37
     }
   }
+  @Test fun faltaParaSubirRespeitaOProfissionalQueJaEntrou() {
+    assertNull(faltaParaSubir(520.0, Categoria.PROFISSIONAL))
+    assertEquals(Categoria.PROFISSIONAL to 30, faltaParaSubir(520.0, Categoria.GENTE_BOA))
+    assertEquals(Categoria.PROFISSIONAL to 1, faltaParaSubir(549.0, Categoria.GENTE_BOA))
+    assertEquals(Categoria.PROFISSIONAL to 1, faltaParaSubir(549.99, Categoria.GENTE_BOA))
+    assertEquals(Categoria.GENTE_BOA to 1, faltaParaSubir(300.0, Categoria.INDIFERENTE))
+  }
   @Test fun rankingFicaDentroDosAjustesDoPerfil() {
     mostrar { AppDemo() }
     tela.onNodeWithText("Ranking").assertDoesNotExist()
@@ -645,7 +652,7 @@ class Versao4Test {
     foto("app-ajustes")
     tela.onNodeWithText("Ranking").performScrollTo().performClick()
     foto("app-ranking")
-    tela.onNodeWithText("Mais de 300, até 1000", substring = true).assertExists()
+    tela.onNodeWithText("Mais de 300, abaixo de 550", substring = true).assertExists()
     tela.onAllNodesWithText("você está aqui", substring = true).fetchSemanticsNodes().let { assertEquals(1, it.size) }
     tela.onNodeWithContentDescription("Voltar").performClick()
     tela.onNodeWithText("Sair da conta").assertExists()
